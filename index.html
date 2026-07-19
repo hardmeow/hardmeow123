@@ -515,7 +515,7 @@
     const LEGACY_DB_NAME = 'PrivateMediaAlbum';
     const LEGACY_STORE = 'mediaFiles';
     const LEGACY_SEPARATOR = '|||__VIDEO_SEPARATOR__|||';
-    const APP_VERSION = '2026.07.19-diagnostics.1';
+    const APP_VERSION = '2026.07.19-ios-arraybuffer.2';
     const DIAGNOSTIC_STORAGE_KEY = 'PrivateMediaAlbum:lastDiagnostics';
 
     const $ = (id) => document.getElementById(id);
@@ -599,6 +599,8 @@
         return {
           type: value.constructor?.name || 'Error', name: value.name || '', message: value.message || '',
           code: value.code ?? null, constraint: value.constraint || null, stack: value.stack || null,
+          failedIndex: value.failedIndex ?? null,
+          persistedCount: Array.isArray(value.persistedRecords) ? value.persistedRecords.length : null,
           cause: value.cause ? diagnosticValue(value.cause, depth + 1, seen) : null
         };
       }
@@ -1514,12 +1516,12 @@
       setBusy(true);
       let imported = 0;
       const failures = [];
+      const records = [];
       diagLog('info', 'import.started', {
         selectedCount: selected.length,
         files: selected.map((file, index) => ({ index: index + 1, size: file.size, declaredType: file.type || null, suffix: file.name.includes('.') ? file.name.split('.').pop().slice(0, 24).toLowerCase() : null }))
       });
       try {
-        const records = [];
         for (let fileIndex = 0; fileIndex < selected.length; fileIndex++) {
           const file = selected[fileIndex];
           try {
@@ -1546,7 +1548,14 @@
         }
       } catch (error) {
         console.error('批量导入失败', error);
-        diagLog('error', 'import.persistence_failed', { preparedRecordCount: imported, error });
+        const partialRecords = Array.isArray(error.persistedRecords) ? error.persistedRecords : [];
+        if (partialRecords.length) {
+          files = [...partialRecords, ...files].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+          imported = partialRecords.length;
+          renderAlbum();
+        }
+        diagLog('error', 'import.persistence_failed', { preparedRecordCount: records.length, persistedCount: partialRecords.length, error });
+        if (partialRecords.length) failures.push(`已保存 ${partialRecords.length} 个文件，后续文件保存失败`);
         failures.push(storageErrorMessage(error, '导入文件'));
       } finally {
         setBusy(false);
@@ -1833,8 +1842,10 @@
       try {
         const transaction = db.transaction(FILE_STORE, 'readonly');
         const completion = transactionComplete(transaction, 'files.getAll');
-        const result = await requestResult(transaction.objectStore(FILE_STORE).getAll(), 'files.getAll.request');
-        await completion;
+        const [result] = await Promise.all([
+          requestResult(transaction.objectStore(FILE_STORE).getAll(), 'files.getAll.request'),
+          completion
+        ]);
         const valid = result.filter(validStoredRecord).map(normalizeStoredRecord);
         diagLog('info', 'db.files.get_all.succeeded', { rawCount: result.length, validCount: valid.length, totalBytes: valid.reduce((sum, file) => sum + file.blob.size, 0) });
         return valid;
@@ -1845,16 +1856,48 @@
     }
 
     function validStoredRecord(record) {
-      return record && record.blob instanceof Blob && record.blob.size > 0;
+      if (!record) return false;
+      if (record.blob instanceof Blob) return record.blob.size > 0;
+      if (record.binaryData instanceof ArrayBuffer) return record.binaryData.byteLength > 0;
+      if (ArrayBuffer.isView(record.binaryData)) return record.binaryData.byteLength > 0;
+      return false;
     }
 
     function normalizeStoredRecord(record) {
       const fileType = record.fileType === 'photo' || String(record.mimeType).startsWith('image/') ? 'photo' : 'video';
+      const mimeType = normalizeMime(record.mimeType || record.blob?.type, fileType);
+      let blob = record.blob instanceof Blob ? record.blob : null;
+      if (!blob && record.binaryData instanceof ArrayBuffer) blob = new Blob([record.binaryData], { type: mimeType });
+      if (!blob && ArrayBuffer.isView(record.binaryData)) {
+        const bytes = record.binaryData;
+        blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)], { type: mimeType });
+      }
       return {
         id: String(record.id || makeId()), fileType,
-        mimeType: normalizeMime(record.mimeType || record.blob.type, fileType),
-        timestamp: record.timestamp || new Date().toISOString(), name: record.name || '', blob: record.blob
+        mimeType,
+        timestamp: record.timestamp || new Date().toISOString(), name: record.name || '', blob
       };
+    }
+
+    async function prepareRecordForStorage(record) {
+      const started = performance.now();
+      if (!(record?.blob instanceof Blob)) throw new TypeError('待保存记录缺少有效 Blob');
+      const binaryData = await record.blob.arrayBuffer();
+      if (!binaryData.byteLength || binaryData.byteLength !== record.blob.size) {
+        throw new Error(`媒体转换不完整：Blob=${record.blob.size}，ArrayBuffer=${binaryData.byteLength}`);
+      }
+      const storedRecord = {
+        id: record.id,
+        fileType: record.fileType,
+        mimeType: record.mimeType,
+        timestamp: record.timestamp,
+        name: record.name || '',
+        binaryData
+      };
+      diagLog('info', 'db.file.blob_converted_to_arraybuffer', {
+        id: record.id, bytes: binaryData.byteLength, conversionMs: Math.round(performance.now() - started)
+      });
+      return storedRecord;
     }
 
     async function persistRecord(record) {
@@ -1862,11 +1905,11 @@
       if (!db) { diagLog('warn', 'db.file.put.skipped', { ...summary, reason: 'db is null; memory-only mode' }); return; }
       diagLog('info', 'db.file.put.started', summary);
       try {
+        const storedRecord = await prepareRecordForStorage(record);
         const transaction = db.transaction(FILE_STORE, 'readwrite');
         const completion = transactionComplete(transaction, 'file.put');
-        const request = transaction.objectStore(FILE_STORE).put(record);
-        await requestResult(request, 'file.put.request');
-        await completion;
+        const request = transaction.objectStore(FILE_STORE).put(storedRecord);
+        await Promise.all([requestResult(request, 'file.put.request'), completion]);
         diagLog('info', 'db.file.put.succeeded', summary);
       } catch (error) {
         diagLog('error', 'db.file.put.failed', { ...summary, error });
@@ -1881,21 +1924,26 @@
         types: records.reduce((result, record) => { result[record.fileType || 'unknown'] = (result[record.fileType || 'unknown'] || 0) + 1; return result; }, {}),
         dbOpen: Boolean(db)
       };
-      if (!db) { diagLog('warn', 'db.files.put_many.skipped', { ...summary, reason: 'db is null; memory-only mode' }); return; }
+      if (!db) { diagLog('warn', 'db.files.put_many.skipped', { ...summary, reason: 'db is null; memory-only mode' }); return records; }
       diagLog('info', 'db.files.put_many.started', summary);
-      try {
-        const transaction = db.transaction(FILE_STORE, 'readwrite');
-        const completion = transactionComplete(transaction, 'files.putMany');
-        const store = transaction.objectStore(FILE_STORE);
-        const requests = [];
-        for (let index = 0; index < records.length; index++) requests.push(requestResult(store.put(records[index]), `files.putMany.request.${index + 1}`));
-        await Promise.all(requests);
-        await completion;
-        diagLog('info', 'db.files.put_many.succeeded', summary);
-      } catch (error) {
-        diagLog('error', 'db.files.put_many.failed', { ...summary, error });
-        throw error;
+      const persistedRecords = [];
+      for (let index = 0; index < records.length; index++) {
+        try {
+          diagLog('info', 'db.files.put_many.item_started', { index: index + 1, count: records.length, bytes: records[index].blob?.size || 0 });
+          await persistRecord(records[index]);
+          persistedRecords.push(records[index]);
+        } catch (cause) {
+          const error = new Error(`批量保存到第 ${index + 1}/${records.length} 个文件时失败`);
+          error.name = 'BatchPersistenceError';
+          error.cause = cause;
+          error.persistedRecords = persistedRecords;
+          error.failedIndex = index;
+          diagLog('error', 'db.files.put_many.failed', { ...summary, persistedCount: persistedRecords.length, failedIndex: index, error });
+          throw error;
+        }
       }
+      diagLog('info', 'db.files.put_many.succeeded', { ...summary, persistedCount: persistedRecords.length, transactionStrategy: 'one-record-per-transaction' });
+      return persistedRecords;
     }
 
     async function deleteFromDatabase(id) {
@@ -1903,8 +1951,10 @@
       try {
         const transaction = db.transaction(FILE_STORE, 'readwrite');
         const completion = transactionComplete(transaction, 'file.delete');
-        await requestResult(transaction.objectStore(FILE_STORE).delete(id), 'file.delete.request');
-        await completion;
+        await Promise.all([
+          requestResult(transaction.objectStore(FILE_STORE).delete(id), 'file.delete.request'),
+          completion
+        ]);
         diagLog('info', 'db.file.delete.succeeded', { id });
       } catch (error) {
         diagLog('error', 'db.file.delete.failed', { id, error });
@@ -1917,8 +1967,10 @@
       try {
         const transaction = db.transaction(META_STORE, 'readonly');
         const completion = transactionComplete(transaction, `meta.get.${key}`);
-        const result = await requestResult(transaction.objectStore(META_STORE).get(key), `meta.get.${key}.request`);
-        await completion;
+        const [result] = await Promise.all([
+          requestResult(transaction.objectStore(META_STORE).get(key), `meta.get.${key}.request`),
+          completion
+        ]);
         diagLog('info', 'db.meta.get.succeeded', { key, found: Boolean(result) });
         return result?.value;
       } catch (error) {
@@ -1932,8 +1984,10 @@
       try {
         const transaction = db.transaction(META_STORE, 'readwrite');
         const completion = transactionComplete(transaction, `meta.set.${key}`);
-        await requestResult(transaction.objectStore(META_STORE).put({ key, value }), `meta.set.${key}.request`);
-        await completion;
+        await Promise.all([
+          requestResult(transaction.objectStore(META_STORE).put({ key, value }), `meta.set.${key}.request`),
+          completion
+        ]);
         diagLog('info', 'db.meta.set.succeeded', { key });
       } catch (error) {
         diagLog('error', 'db.meta.set.failed', { key, error });
@@ -2005,8 +2059,10 @@
           try {
             const transaction = legacyDb.transaction(LEGACY_STORE, 'readonly');
             const completion = transactionComplete(transaction, 'legacy.getAll');
-            const values = await requestResult(transaction.objectStore(LEGACY_STORE).getAll(), 'legacy.getAll.request');
-            await completion;
+            const [values] = await Promise.all([
+              requestResult(transaction.objectStore(LEGACY_STORE).getAll(), 'legacy.getAll.request'),
+              completion
+            ]);
             legacyDb.close();
             diagLog('info', 'db.legacy_read.succeeded', { valueCount: values.length });
             resolve(values);
