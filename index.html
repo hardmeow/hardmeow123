@@ -76,7 +76,7 @@
     }
     .brand h1 { margin: 0; font-size: 18px; letter-spacing: .02em; }
     .brand small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
-    .header-actions { display: flex; align-items: center; gap: 10px; }
+    .header-actions { position: relative; z-index: 40; isolation: isolate; display: flex; align-items: center; gap: 10px; pointer-events: auto; }
 
     .btn {
       min-height: 42px;
@@ -89,6 +89,10 @@
       border-radius: 12px;
       background: rgba(255, 255, 255, .06);
       cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: rgba(91, 140, 255, .25);
+      -webkit-user-select: none;
+      user-select: none;
       transition: transform .16s ease, background .16s ease, border-color .16s ease, opacity .16s ease;
       text-decoration: none;
       white-space: nowrap;
@@ -96,7 +100,21 @@
     .btn:hover:not(:disabled) { transform: translateY(-1px); background: rgba(255, 255, 255, .1); }
     .btn:active:not(:disabled) { transform: translateY(0); }
     .btn:disabled { opacity: .42; cursor: not-allowed; }
-    .btn:has(input:disabled) { opacity: .42; cursor: not-allowed; pointer-events: none; }
+    .btn.disabled { opacity: .42; cursor: not-allowed; pointer-events: none; }
+    .import-button { position: relative; overflow: hidden; }
+    .file-input-overlay {
+      position: absolute;
+      z-index: 3;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      opacity: .001;
+      cursor: pointer;
+      font-size: 100px;
+    }
     .btn.primary { border-color: transparent; background: linear-gradient(135deg, var(--blue), var(--blue-2)); }
     .btn.primary:hover:not(:disabled) { background: linear-gradient(135deg, #709bff, #8c70ff); }
     .btn.success { border-color: rgba(45, 212, 167, .35); background: rgba(45, 212, 167, .14); color: #7ff2d2; }
@@ -316,6 +334,14 @@
     .footer-inner { padding: 22px 0 32px; font-size: 12px; }
 
     @media (max-width: 760px) {
+      .app-header {
+        position: relative;
+        top: auto;
+        background: #0b101d;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        transform: translateZ(0);
+      }
       .header-inner, main, .footer-inner { width: min(100% - 20px, 1480px); }
       .header-inner { min-height: 62px; }
       .brand small, .header-actions .btn-text, .hint { display: none; }
@@ -362,9 +388,9 @@
         <button id="exportBtn" class="btn" type="button" title="导出全部文件">
           <span aria-hidden="true">⇩</span><span class="btn-text">导出 ZIP</span>
         </button>
-        <label class="btn primary" for="importInput" title="导入旧版 TXT、ZIP 或媒体文件" tabindex="0">
+        <label id="importButton" class="btn primary import-button" for="importInput" title="导入旧版 TXT、ZIP 或媒体文件" tabindex="0">
           <span aria-hidden="true">＋</span><span class="btn-text">导入</span>
-          <input id="importInput" type="file" accept=".zip,.txt,image/*,video/*" multiple hidden>
+          <input id="importInput" class="file-input-overlay" type="file" accept=".zip,.txt,image/*,video/*" multiple aria-label="选择要导入的文件">
         </label>
       </div>
     </div>
@@ -489,6 +515,8 @@
     const LEGACY_DB_NAME = 'PrivateMediaAlbum';
     const LEGACY_STORE = 'mediaFiles';
     const LEGACY_SEPARATOR = '|||__VIDEO_SEPARATOR__|||';
+    const APP_VERSION = '2026.07.19-diagnostics.1';
+    const DIAGNOSTIC_STORAGE_KEY = 'PrivateMediaAlbum:lastDiagnostics';
 
     const $ = (id) => document.getElementById(id);
     const ui = {
@@ -500,7 +528,7 @@
       recordBtn: $('recordBtn'), stopRecordBtn: $('stopRecordBtn'), photoActions: $('photoActions'),
       recordActions: $('recordActions'), savePhotoBtn: $('savePhotoBtn'), retakePhotoBtn: $('retakePhotoBtn'),
       saveRecordBtn: $('saveRecordBtn'), discardRecordBtn: $('discardRecordBtn'), albumGrid: $('albumGrid'),
-      fileCount: $('fileCount'), exportBtn: $('exportBtn'), importInput: $('importInput'),
+      fileCount: $('fileCount'), exportBtn: $('exportBtn'), importButton: $('importButton'), importInput: $('importInput'),
       previewModal: $('previewModal'), modalContent: $('modalContent'), closeModalBtn: $('closeModalBtn'),
       diagnosticsBtn: $('diagnosticsBtn'), diagnosticsModal: $('diagnosticsModal'),
       closeDiagnosticsBtn: $('closeDiagnosticsBtn'), diagnosticsOutput: $('diagnosticsOutput'),
@@ -529,9 +557,284 @@
     let modalUrl = '';
     const cardUrls = new Map();
 
+    const diagnosticState = {
+      sessionId: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+      startedAt: new Date().toISOString(),
+      startedPerformance: performance.now(),
+      sequence: 0,
+      entries: [],
+      previous: loadPreviousDiagnostics()
+    };
+
+    function loadPreviousDiagnostics() {
+      try {
+        const raw = localStorage.getItem(DIAGNOSTIC_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return parsed && Array.isArray(parsed.entries) ? parsed : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function persistDiagnostics() {
+      try {
+        localStorage.setItem(DIAGNOSTIC_STORAGE_KEY, JSON.stringify({
+          sessionId: diagnosticState.sessionId,
+          startedAt: diagnosticState.startedAt,
+          updatedAt: new Date().toISOString(),
+          entries: diagnosticState.entries.slice(-350)
+        }));
+      } catch {
+        // 日志持久化本身失败时保持静默，避免递归记录。
+      }
+    }
+
+    function diagnosticValue(value, depth = 0, seen = new WeakSet()) {
+      if (value == null || typeof value === 'number' || typeof value === 'boolean') return value;
+      if (typeof value === 'bigint') return `${value}n`;
+      if (typeof value === 'string') return value.length > 2400 ? `${value.slice(0, 2400)}…[已截断 ${value.length - 2400} 字符]` : value;
+      if (typeof value === 'function') return `[Function ${value.name || 'anonymous'}]`;
+      if (value instanceof Error || (typeof DOMException !== 'undefined' && value instanceof DOMException)) {
+        return {
+          type: value.constructor?.name || 'Error', name: value.name || '', message: value.message || '',
+          code: value.code ?? null, constraint: value.constraint || null, stack: value.stack || null,
+          cause: value.cause ? diagnosticValue(value.cause, depth + 1, seen) : null
+        };
+      }
+      if (value instanceof Blob) return { type: 'Blob', mimeType: value.type, size: value.size };
+      if (depth >= 5) return '[最大深度]';
+      if (typeof value === 'object') {
+        if (seen.has(value)) return '[循环引用]';
+        seen.add(value);
+        if (Array.isArray(value)) return value.slice(0, 50).map((item) => diagnosticValue(item, depth + 1, seen));
+        const result = {};
+        for (const key of Object.keys(value).slice(0, 60)) {
+          try { result[key] = diagnosticValue(value[key], depth + 1, seen); }
+          catch (error) { result[key] = `[读取失败: ${error?.message || error}]`; }
+        }
+        return result;
+      }
+      return String(value);
+    }
+
+    function diagLog(level, event, details = null) {
+      const entry = {
+        seq: ++diagnosticState.sequence,
+        time: new Date().toISOString(),
+        elapsedMs: Math.round(performance.now() - diagnosticState.startedPerformance),
+        level,
+        event,
+        details: diagnosticValue(details)
+      };
+      diagnosticState.entries.push(entry);
+      if (diagnosticState.entries.length > 400) diagnosticState.entries.splice(0, diagnosticState.entries.length - 400);
+      persistDiagnostics();
+      const logger = level === 'error' ? console.error : level === 'warn' ? console.warn : console.info;
+      logger(`[相册诊断] ${event}`, entry.details || '');
+      return entry;
+    }
+
+    function transactionInfo(transaction) {
+      if (!transaction) return null;
+      let stores = [];
+      try { stores = Array.from(transaction.objectStoreNames || []); } catch {}
+      return { mode: transaction.mode, durability: transaction.durability || 'unknown', stores };
+    }
+
+    async function safeDiagnosticCall(label, callback) {
+      try { return { ok: true, value: diagnosticValue(await callback()) }; }
+      catch (error) { return { ok: false, error: diagnosticValue(error), label }; }
+    }
+
+    async function collectEnvironmentDiagnostics() {
+      const report = {
+        appVersion: APP_VERSION,
+        generatedAt: new Date().toISOString(),
+        sessionId: diagnosticState.sessionId,
+        page: {
+          protocol: location.protocol,
+          origin: location.origin,
+          pathname: location.pathname,
+          isSecureContext,
+          visibilityState: document.visibilityState,
+          referrerPresent: Boolean(document.referrer)
+        },
+        browser: {
+          userAgent: navigator.userAgent,
+          platform: navigator.platform || null,
+          vendor: navigator.vendor || null,
+          language: navigator.language,
+          languages: navigator.languages,
+          online: navigator.onLine,
+          cookieEnabled: navigator.cookieEnabled,
+          hardwareConcurrency: navigator.hardwareConcurrency || null,
+          deviceMemoryGB: navigator.deviceMemory || null,
+          maxTouchPoints: navigator.maxTouchPoints || 0
+        },
+        display: {
+          viewport: `${window.innerWidth}x${window.innerHeight}`,
+          screen: window.screen ? `${screen.width}x${screen.height}` : null,
+          availableScreen: window.screen ? `${screen.availWidth}x${screen.availHeight}` : null,
+          devicePixelRatio: window.devicePixelRatio
+        },
+        apiSupport: {
+          indexedDB: Boolean(window.indexedDB),
+          indexedDBDatabases: typeof window.indexedDB?.databases === 'function',
+          localStorage: (() => { try { const key = '__album_diag_test__'; localStorage.setItem(key, '1'); localStorage.removeItem(key); return true; } catch { return false; } })(),
+          mediaRecorder: Boolean(window.MediaRecorder),
+          getUserMedia: Boolean(navigator.mediaDevices?.getUserMedia),
+          decompressionStream: Boolean(window.DecompressionStream),
+          clipboardWrite: Boolean(navigator.clipboard?.writeText),
+          storageEstimate: Boolean(navigator.storage?.estimate),
+          storagePersisted: Boolean(navigator.storage?.persisted),
+          hasStorageAccess: typeof document.hasStorageAccess === 'function',
+          randomUUID: Boolean(crypto.randomUUID)
+        },
+        appState: {
+          dbOpen: Boolean(db),
+          dbName: db?.name || null,
+          dbVersion: db?.version || null,
+          dbStores: db ? Array.from(db.objectStoreNames) : [],
+          fileCount: files.length,
+          totalBlobBytes: files.reduce((sum, file) => sum + (file.blob?.size || 0), 0),
+          cameraOpen: Boolean(cameraStream),
+          isRecording,
+          isBusy,
+          pendingPhotoBytes: pendingPhotoBlob?.size || 0,
+          pendingRecordingBytes: pendingRecordingBlob?.size || 0
+        }
+      };
+      report.storageEstimate = await safeDiagnosticCall('navigator.storage.estimate', async () => {
+        const estimate = await navigator.storage?.estimate?.();
+        if (!estimate) return null;
+        return {
+          usage: estimate.usage ?? null,
+          quota: estimate.quota ?? null,
+          freeApprox: estimate.quota != null && estimate.usage != null ? estimate.quota - estimate.usage : null,
+          usageDetails: estimate.usageDetails || null
+        };
+      });
+      report.storagePersisted = await safeDiagnosticCall('navigator.storage.persisted', () => navigator.storage?.persisted?.());
+      report.storageAccess = await safeDiagnosticCall('document.hasStorageAccess', () => document.hasStorageAccess?.());
+      report.databaseList = await safeDiagnosticCall('indexedDB.databases', async () => {
+        const databases = await window.indexedDB?.databases?.();
+        return databases?.map((item) => ({ name: item.name || null, version: item.version || null })) || null;
+      });
+      report.cameraPermission = await queryPermissionState('camera');
+      report.microphonePermission = await queryPermissionState('microphone');
+      return report;
+    }
+
+    async function queryPermissionState(name) {
+      if (!navigator.permissions?.query) return { supported: false };
+      try { return { supported: true, state: (await navigator.permissions.query({ name })).state }; }
+      catch (error) { return { supported: false, error: diagnosticValue(error) }; }
+    }
+
+    function formatLogEntries(entries) {
+      if (!entries?.length) return '(无记录)';
+      return entries.map((entry) => {
+        const details = entry.details == null ? '' : ` ${JSON.stringify(entry.details)}`;
+        return `#${entry.seq ?? '?'} ${entry.time} +${entry.elapsedMs ?? '?'}ms [${String(entry.level || 'info').toUpperCase()}] ${entry.event}${details}`;
+      }).join('\n');
+    }
+
+    async function buildDiagnosticReport() {
+      const environment = await collectEnvironmentDiagnostics();
+      const sections = [
+        '=== 私人影像相册诊断报告 ===',
+        JSON.stringify(environment, null, 2),
+        '',
+        '=== 当前会话事件日志 ===',
+        formatLogEntries(diagnosticState.entries)
+      ];
+      if (diagnosticState.previous && diagnosticState.previous.sessionId !== diagnosticState.sessionId) {
+        sections.push('', '=== 上一次会话保留日志 ===', `sessionId=${diagnosticState.previous.sessionId || 'unknown'}`, `startedAt=${diagnosticState.previous.startedAt || 'unknown'}`, formatLogEntries(diagnosticState.previous.entries));
+      }
+      return sections.join('\n');
+    }
+
+    function openDiagnostics() {
+      closeModal();
+      ui.diagnosticsModal.hidden = false;
+      document.body.style.overflow = 'hidden';
+      diagLog('info', 'diagnostics.opened');
+      refreshDiagnosticReport();
+      ui.closeDiagnosticsBtn.focus();
+    }
+
+    function closeDiagnostics() {
+      ui.diagnosticsModal.hidden = true;
+      if (ui.previewModal.hidden) document.body.style.overflow = '';
+    }
+
+    async function refreshDiagnosticReport() {
+      ui.diagnosticsStatus.textContent = '正在收集存储容量、权限和数据库状态…';
+      ui.copyDiagnosticsBtn.disabled = true;
+      ui.refreshDiagnosticsBtn.disabled = true;
+      try {
+        ui.diagnosticsOutput.value = await buildDiagnosticReport();
+        ui.diagnosticsStatus.textContent = `已生成 ${new Date().toLocaleString('zh-CN', { hour12: false })} · ${diagnosticState.entries.length} 条当前会话事件`;
+      } catch (error) {
+        diagLog('error', 'diagnostics.report.failed', error);
+        ui.diagnosticsOutput.value = `诊断报告生成失败\n${JSON.stringify(diagnosticValue(error), null, 2)}\n\n${formatLogEntries(diagnosticState.entries)}`;
+        ui.diagnosticsStatus.textContent = '部分环境信息收集失败，事件日志仍可复制';
+      } finally {
+        ui.copyDiagnosticsBtn.disabled = false;
+        ui.refreshDiagnosticsBtn.disabled = false;
+      }
+    }
+
+    async function copyDiagnosticReport() {
+      const text = ui.diagnosticsOutput.value;
+      if (!text) { toast('日志还在生成，请稍后再试。'); return; }
+      let copied = false;
+      if (navigator.clipboard?.writeText && isSecureContext) {
+        try { await navigator.clipboard.writeText(text); copied = true; }
+        catch (error) { diagLog('warn', 'diagnostics.clipboard_api.failed', error); }
+      }
+      if (!copied) {
+        ui.diagnosticsOutput.focus();
+        ui.diagnosticsOutput.select();
+        ui.diagnosticsOutput.setSelectionRange(0, text.length);
+        try { copied = document.execCommand('copy'); }
+        catch (error) { diagLog('warn', 'diagnostics.exec_command.failed', error); }
+      }
+      diagLog(copied ? 'info' : 'warn', 'diagnostics.copy.result', { copied, characters: text.length, secureContext: isSecureContext });
+      if (copied) toast('诊断日志已复制，可以直接发给我。', 'success', 5200);
+      else toast('自动复制失败，日志文本已全选；请长按后选择“复制”。', 'error', 7000);
+    }
+
+    function selectDiagnosticReport() {
+      ui.diagnosticsOutput.focus();
+      ui.diagnosticsOutput.select();
+      ui.diagnosticsOutput.setSelectionRange(0, ui.diagnosticsOutput.value.length);
+      toast('日志文本已全选，请使用系统复制。');
+    }
+
+    function clearDiagnosticHistory() {
+      diagnosticState.entries = [];
+      diagnosticState.previous = null;
+      diagnosticState.sequence = 0;
+      try { localStorage.removeItem(DIAGNOSTIC_STORAGE_KEY); } catch {}
+      diagLog('info', 'diagnostics.history.cleared');
+      refreshDiagnosticReport();
+      toast('旧诊断日志已清空。');
+    }
+
+    window.addEventListener('error', (event) => {
+      diagLog('error', 'window.error', { message: event.message, filename: event.filename, line: event.lineno, column: event.colno, error: event.error });
+    });
+    window.addEventListener('unhandledrejection', (event) => {
+      diagLog('error', 'window.unhandledrejection', { reason: event.reason });
+    });
+    diagLog('info', 'app.script.loaded', { version: APP_VERSION, readyState: document.readyState });
+
     document.addEventListener('DOMContentLoaded', init);
 
     async function init() {
+      diagLog('info', 'app.init.started', { visibilityState: document.visibilityState });
       bindEvents();
       updateControls();
       try {
@@ -540,13 +843,16 @@
         files = await getAllRecords();
         files.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
         ui.storageHint.textContent = '已启用本地持久存储';
+        diagLog('info', 'app.init.storage_ready', { migrated, fileCount: files.length, totalBytes: files.reduce((sum, file) => sum + file.blob.size, 0) });
         if (migrated > 0) toast(`已自动迁移 ${migrated} 个旧版文件`, 'success', 5200);
       } catch (error) {
         console.error('初始化本地存储失败', error);
+        diagLog('error', 'app.init.storage_failed', error);
         ui.storageHint.textContent = '本地存储不可用，仅本次会话有效';
-        toast('无法启用持久存储；请检查隐私模式或浏览器设置。', 'error', 6500);
+        toast('无法启用持久存储；请打开“诊断日志”复制详情。', 'error', 7500);
       }
       renderAlbum();
+      diagLog('info', 'app.init.completed', { dbOpen: Boolean(db), renderedFiles: files.length });
     }
 
     function bindEvents() {
@@ -563,9 +869,20 @@
       ui.saveRecordBtn.addEventListener('click', saveRecording);
       ui.exportBtn.addEventListener('click', exportZip);
       ui.importInput.addEventListener('change', importSelectedFiles);
+      ui.diagnosticsBtn.addEventListener('click', openDiagnostics);
+      ui.closeDiagnosticsBtn.addEventListener('click', closeDiagnostics);
+      ui.copyDiagnosticsBtn.addEventListener('click', copyDiagnosticReport);
+      ui.selectDiagnosticsBtn.addEventListener('click', selectDiagnosticReport);
+      ui.refreshDiagnosticsBtn.addEventListener('click', refreshDiagnosticReport);
+      ui.clearDiagnosticsBtn.addEventListener('click', clearDiagnosticHistory);
       ui.closeModalBtn.addEventListener('click', closeModal);
       ui.previewModal.addEventListener('click', (event) => { if (event.target === ui.previewModal) closeModal(); });
-      document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !ui.previewModal.hidden) closeModal(); });
+      ui.diagnosticsModal.addEventListener('click', (event) => { if (event.target === ui.diagnosticsModal) closeDiagnostics(); });
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        if (!ui.diagnosticsModal.hidden) closeDiagnostics();
+        else if (!ui.previewModal.hidden) closeModal();
+      });
       document.addEventListener('fullscreenchange', () => { ui.fullscreenBtn.textContent = document.fullscreenElement ? '↙' : '⛶'; });
       window.addEventListener('pagehide', cleanupRuntimeResources);
     }
@@ -589,7 +906,11 @@
       ui.saveRecordBtn.disabled = isBusy;
       ui.discardRecordBtn.disabled = isBusy;
       ui.exportBtn.disabled = isBusy || isRecording || files.length === 0;
-      ui.importInput.disabled = isBusy || isRecording;
+      const importDisabled = isBusy || isRecording;
+      ui.importInput.disabled = importDisabled;
+      ui.importButton.classList.toggle('disabled', importDisabled);
+      ui.importButton.setAttribute('aria-disabled', String(importDisabled));
+      ui.importButton.tabIndex = importDisabled ? -1 : 0;
       ui.viewfinder.classList.toggle('reviewing', Boolean(pendingPhotoBlob));
       ui.photoReview.hidden = !pendingPhotoBlob;
       ui.cameraPlaceholder.hidden = cameraReady || Boolean(pendingPhotoBlob);
@@ -829,14 +1150,17 @@
       if (!pendingPhotoBlob || isBusy) return;
       setBusy(true);
       const record = createRecord(pendingPhotoBlob, 'photo', 'image/jpeg');
+      diagLog('info', 'photo.save.requested', { blobBytes: record.blob.size, mimeType: record.mimeType, dbOpen: Boolean(db) });
       try {
         await persistRecord(record);
         files.unshift(record);
         clearPhotoReview();
         renderAlbum();
+        diagLog('info', 'photo.save.completed', { id: record.id, blobBytes: record.blob.size, persistent: Boolean(db) });
         toast(db ? '照片已保存' : '照片已添加（仅本次会话有效）', 'success');
       } catch (error) {
         console.error('保存照片失败', error);
+        diagLog('error', 'photo.save.failed', { id: record.id, blobBytes: record.blob.size, error });
         toast(storageErrorMessage(error, '照片'), 'error', 6500);
       } finally {
         setBusy(false);
@@ -979,15 +1303,18 @@
       if (!pendingRecordingBlob || isBusy) return;
       setBusy(true);
       const record = createRecord(pendingRecordingBlob, 'video', pendingRecordingMime);
+      diagLog('info', 'recording.save.requested', { blobBytes: record.blob.size, mimeType: record.mimeType, dbOpen: Boolean(db) });
       try {
         await persistRecord(record);
         files.unshift(record);
         pendingRecordingBlob = null;
         pendingRecordingMime = '';
         renderAlbum();
+        diagLog('info', 'recording.save.completed', { id: record.id, blobBytes: record.blob.size, persistent: Boolean(db) });
         toast(db ? '录像已保存' : '录像已添加（仅本次会话有效）', 'success');
       } catch (error) {
         console.error('保存录像失败', error);
+        diagLog('error', 'recording.save.failed', { id: record.id, blobBytes: record.blob.size, error });
         toast(storageErrorMessage(error, '录像'), 'error', 6500);
       } finally {
         setBusy(false);
@@ -1164,12 +1491,15 @@
       if (!files.length || isBusy) return;
       setBusy(true);
       ui.exportBtn.disabled = true;
+      diagLog('info', 'export.started', { fileCount: files.length, totalBytes: files.reduce((sum, file) => sum + file.blob.size, 0) });
       try {
         const zipBlob = await buildStoredZip(files.map((file) => ({ name: defaultFileName(file), blob: file.blob, date: new Date(file.timestamp) })));
         downloadBlob(zipBlob, `media_album_${new Date().toISOString().slice(0, 10)}.zip`);
+        diagLog('info', 'export.completed', { fileCount: files.length, zipBytes: zipBlob.size });
         toast(`已导出 ${files.length} 个文件`, 'success');
       } catch (error) {
         console.error('导出失败', error);
+        diagLog('error', 'export.failed', error);
         toast(`导出失败：${error.message}`, 'error', 6500);
       } finally {
         setBusy(false);
@@ -1184,17 +1514,26 @@
       setBusy(true);
       let imported = 0;
       const failures = [];
+      diagLog('info', 'import.started', {
+        selectedCount: selected.length,
+        files: selected.map((file, index) => ({ index: index + 1, size: file.size, declaredType: file.type || null, suffix: file.name.includes('.') ? file.name.split('.').pop().slice(0, 24).toLowerCase() : null }))
+      });
       try {
         const records = [];
-        for (const file of selected) {
+        for (let fileIndex = 0; fileIndex < selected.length; fileIndex++) {
+          const file = selected[fileIndex];
           try {
             const lower = file.name.toLowerCase();
-            if (lower.endsWith('.txt')) records.push(...await parseLegacyTxt(file));
-            else if (lower.endsWith('.zip')) records.push(...await parseZip(file));
-            else if (file.type.startsWith('image/') || file.type.startsWith('video/')) records.push(recordFromImportedBlob(file, file.name));
+            const beforeCount = records.length;
+            let route = 'unsupported';
+            if (lower.endsWith('.txt')) { route = 'legacy-txt'; records.push(...await parseLegacyTxt(file)); }
+            else if (lower.endsWith('.zip')) { route = 'zip'; records.push(...await parseZip(file)); }
+            else if (file.type.startsWith('image/') || file.type.startsWith('video/')) { route = 'raw-media'; records.push(recordFromImportedBlob(file, file.name)); }
             else throw new Error('不支持的文件类型');
+            diagLog('info', 'import.file.parsed', { index: fileIndex + 1, route, sourceBytes: file.size, producedRecords: records.length - beforeCount });
           } catch (error) {
             console.error(`导入 ${file.name} 失败`, error);
+            diagLog('error', 'import.file.failed', { index: fileIndex + 1, sourceBytes: file.size, declaredType: file.type || null, error });
             failures.push(`${file.name}：${error.message}`);
           }
         }
@@ -1203,20 +1542,24 @@
           files = [...records, ...files].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
           imported = records.length;
           renderAlbum();
+          diagLog('info', 'import.persistence_completed', { imported, totalBytes: records.reduce((sum, record) => sum + record.blob.size, 0), persistent: Boolean(db) });
         }
       } catch (error) {
         console.error('批量导入失败', error);
+        diagLog('error', 'import.persistence_failed', { preparedRecordCount: imported, error });
         failures.push(storageErrorMessage(error, '导入文件'));
       } finally {
         setBusy(false);
       }
       if (imported) toast(`成功导入 ${imported} 个文件`, 'success', 5200);
       if (failures.length) toast(`有 ${failures.length} 项未导入：${failures.slice(0, 2).join('；')}`, 'error', 8000);
+      diagLog(failures.length ? 'warn' : 'info', 'import.completed', { imported, failureCount: failures.length });
     }
 
     async function parseLegacyTxt(file) {
       const text = (await file.text()).replace(/^\uFEFF/, '');
       const segments = text.split(LEGACY_SEPARATOR).map((item) => item.trim()).filter(Boolean);
+      diagLog('info', 'import.legacy_txt.decoded_text', { sourceBytes: file.size, textCharacters: text.length, segmentCount: segments.length });
       if (!segments.length) throw new Error('未找到旧版视频数据');
       const records = [];
       for (let index = 0; index < segments.length; index++) {
@@ -1238,6 +1581,7 @@
     async function parseZip(file) {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const entries = await readZipEntries(bytes);
+      diagLog('info', 'import.zip.directory_read', { sourceBytes: file.size, entryCount: entries.length });
       const records = [];
       for (const entry of entries) {
         if (entry.name.endsWith('/') || /(^|\/)__MACOSX\//i.test(entry.name) || /(^|\/)manifest\.json$/i.test(entry.name)) continue;
@@ -1394,39 +1738,110 @@
 
     function openDatabase() {
       return new Promise((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME, DB_VERSION);
-        request.onupgradeneeded = () => {
+        diagLog('info', 'db.open.requested', { name: DB_NAME, requestedVersion: DB_VERSION, indexedDBAvailable: Boolean(window.indexedDB) });
+        if (!window.indexedDB) {
+          const error = new Error('此浏览器没有提供 IndexedDB');
+          diagLog('error', 'db.open.unavailable', error);
+          reject(error);
+          return;
+        }
+        let request;
+        try { request = window.indexedDB.open(DB_NAME, DB_VERSION); }
+        catch (error) {
+          diagLog('error', 'db.open.sync_exception', error);
+          reject(error);
+          return;
+        }
+        request.onupgradeneeded = (event) => {
           const database = request.result;
-          if (!database.objectStoreNames.contains(FILE_STORE)) database.createObjectStore(FILE_STORE, { keyPath: 'id' });
-          if (!database.objectStoreNames.contains(META_STORE)) database.createObjectStore(META_STORE, { keyPath: 'key' });
+          diagLog('info', 'db.open.upgrade_needed', {
+            oldVersion: event.oldVersion, newVersion: event.newVersion,
+            storesBefore: Array.from(database.objectStoreNames)
+          });
+          try {
+            if (!database.objectStoreNames.contains(FILE_STORE)) database.createObjectStore(FILE_STORE, { keyPath: 'id' });
+            if (!database.objectStoreNames.contains(META_STORE)) database.createObjectStore(META_STORE, { keyPath: 'key' });
+            diagLog('info', 'db.open.upgrade_schema_ready', { storesAfter: Array.from(database.objectStoreNames) });
+          } catch (error) {
+            diagLog('error', 'db.open.upgrade_failed', error);
+            throw error;
+          }
         };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error || new Error('无法打开 IndexedDB'));
-        request.onblocked = () => reject(new Error('本地数据库被其他页面占用'));
+        request.onsuccess = () => {
+          const database = request.result;
+          diagLog('info', 'db.open.succeeded', { name: database.name, version: database.version, stores: Array.from(database.objectStoreNames) });
+          database.onversionchange = (event) => {
+            diagLog('warn', 'db.version_change', { oldVersion: event.oldVersion, newVersion: event.newVersion });
+            database.close();
+            if (db === database) db = null;
+          };
+          database.onclose = () => diagLog('warn', 'db.connection_closed', { name: database.name });
+          database.onerror = (event) => diagLog('error', 'db.connection_error', { error: event.target?.error || database.error || null });
+          resolve(database);
+        };
+        request.onerror = () => {
+          const error = request.error || new Error('无法打开 IndexedDB');
+          diagLog('error', 'db.open.failed', { readyState: request.readyState, error });
+          reject(error);
+        };
+        request.onblocked = (event) => {
+          const error = new Error('本地数据库被其他页面占用');
+          diagLog('error', 'db.open.blocked', { oldVersion: event.oldVersion, newVersion: event.newVersion, error });
+          reject(error);
+        };
       });
     }
 
-    function transactionComplete(transaction) {
+    function transactionComplete(transaction, label = 'transaction') {
       return new Promise((resolve, reject) => {
-        transaction.oncomplete = resolve;
-        transaction.onerror = () => reject(transaction.error || new Error('数据库事务失败'));
-        transaction.onabort = () => reject(transaction.error || new Error('数据库事务已取消'));
+        const info = transactionInfo(transaction);
+        diagLog('info', 'db.transaction.waiting', { label, ...info });
+        transaction.oncomplete = () => {
+          diagLog('info', 'db.transaction.completed', { label, ...info });
+          resolve();
+        };
+        transaction.onerror = (event) => {
+          const error = transaction.error || event.target?.error || new Error('数据库事务失败');
+          diagLog('error', 'db.transaction.error', { label, ...info, error });
+          reject(error);
+        };
+        transaction.onabort = (event) => {
+          const error = transaction.error || event.target?.error || new Error('数据库事务已取消');
+          diagLog('error', 'db.transaction.aborted', { label, ...info, error });
+          reject(error);
+        };
       });
     }
 
-    function requestResult(request) {
+    function requestResult(request, label = 'request') {
       return new Promise((resolve, reject) => {
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error || new Error('数据库请求失败'));
+        request.onsuccess = () => {
+          diagLog('info', 'db.request.succeeded', { label, readyState: request.readyState });
+          resolve(request.result);
+        };
+        request.onerror = () => {
+          const error = request.error || new Error('数据库请求失败');
+          diagLog('error', 'db.request.failed', { label, readyState: request.readyState, error });
+          reject(error);
+        };
       });
     }
 
     async function getAllRecords() {
-      if (!db) return [];
-      const transaction = db.transaction(FILE_STORE, 'readonly');
-      const result = await requestResult(transaction.objectStore(FILE_STORE).getAll());
-      await transactionComplete(transaction);
-      return result.filter(validStoredRecord).map(normalizeStoredRecord);
+      if (!db) { diagLog('warn', 'db.files.get_all.skipped', { reason: 'db is null' }); return []; }
+      diagLog('info', 'db.files.get_all.started');
+      try {
+        const transaction = db.transaction(FILE_STORE, 'readonly');
+        const completion = transactionComplete(transaction, 'files.getAll');
+        const result = await requestResult(transaction.objectStore(FILE_STORE).getAll(), 'files.getAll.request');
+        await completion;
+        const valid = result.filter(validStoredRecord).map(normalizeStoredRecord);
+        diagLog('info', 'db.files.get_all.succeeded', { rawCount: result.length, validCount: valid.length, totalBytes: valid.reduce((sum, file) => sum + file.blob.size, 0) });
+        return valid;
+      } catch (error) {
+        diagLog('error', 'db.files.get_all.failed', error);
+        throw error;
+      }
     }
 
     function validStoredRecord(record) {
@@ -1443,46 +1858,106 @@
     }
 
     async function persistRecord(record) {
-      if (!db) return;
-      const transaction = db.transaction(FILE_STORE, 'readwrite');
-      transaction.objectStore(FILE_STORE).put(record);
-      await transactionComplete(transaction);
+      const summary = { id: record?.id, fileType: record?.fileType, mimeType: record?.mimeType, blobBytes: record?.blob?.size || 0, dbOpen: Boolean(db) };
+      if (!db) { diagLog('warn', 'db.file.put.skipped', { ...summary, reason: 'db is null; memory-only mode' }); return; }
+      diagLog('info', 'db.file.put.started', summary);
+      try {
+        const transaction = db.transaction(FILE_STORE, 'readwrite');
+        const completion = transactionComplete(transaction, 'file.put');
+        const request = transaction.objectStore(FILE_STORE).put(record);
+        await requestResult(request, 'file.put.request');
+        await completion;
+        diagLog('info', 'db.file.put.succeeded', summary);
+      } catch (error) {
+        diagLog('error', 'db.file.put.failed', { ...summary, error });
+        throw error;
+      }
     }
 
     async function persistMany(records) {
-      if (!db) return;
-      const transaction = db.transaction(FILE_STORE, 'readwrite');
-      const store = transaction.objectStore(FILE_STORE);
-      for (const record of records) store.put(record);
-      await transactionComplete(transaction);
+      const summary = {
+        count: records.length,
+        totalBytes: records.reduce((sum, record) => sum + (record.blob?.size || 0), 0),
+        types: records.reduce((result, record) => { result[record.fileType || 'unknown'] = (result[record.fileType || 'unknown'] || 0) + 1; return result; }, {}),
+        dbOpen: Boolean(db)
+      };
+      if (!db) { diagLog('warn', 'db.files.put_many.skipped', { ...summary, reason: 'db is null; memory-only mode' }); return; }
+      diagLog('info', 'db.files.put_many.started', summary);
+      try {
+        const transaction = db.transaction(FILE_STORE, 'readwrite');
+        const completion = transactionComplete(transaction, 'files.putMany');
+        const store = transaction.objectStore(FILE_STORE);
+        const requests = [];
+        for (let index = 0; index < records.length; index++) requests.push(requestResult(store.put(records[index]), `files.putMany.request.${index + 1}`));
+        await Promise.all(requests);
+        await completion;
+        diagLog('info', 'db.files.put_many.succeeded', summary);
+      } catch (error) {
+        diagLog('error', 'db.files.put_many.failed', { ...summary, error });
+        throw error;
+      }
     }
 
     async function deleteFromDatabase(id) {
-      const transaction = db.transaction(FILE_STORE, 'readwrite');
-      transaction.objectStore(FILE_STORE).delete(id);
-      await transactionComplete(transaction);
+      diagLog('info', 'db.file.delete.started', { id, dbOpen: Boolean(db) });
+      try {
+        const transaction = db.transaction(FILE_STORE, 'readwrite');
+        const completion = transactionComplete(transaction, 'file.delete');
+        await requestResult(transaction.objectStore(FILE_STORE).delete(id), 'file.delete.request');
+        await completion;
+        diagLog('info', 'db.file.delete.succeeded', { id });
+      } catch (error) {
+        diagLog('error', 'db.file.delete.failed', { id, error });
+        throw error;
+      }
     }
 
     async function getMeta(key) {
-      const transaction = db.transaction(META_STORE, 'readonly');
-      const result = await requestResult(transaction.objectStore(META_STORE).get(key));
-      await transactionComplete(transaction);
-      return result?.value;
+      diagLog('info', 'db.meta.get.started', { key });
+      try {
+        const transaction = db.transaction(META_STORE, 'readonly');
+        const completion = transactionComplete(transaction, `meta.get.${key}`);
+        const result = await requestResult(transaction.objectStore(META_STORE).get(key), `meta.get.${key}.request`);
+        await completion;
+        diagLog('info', 'db.meta.get.succeeded', { key, found: Boolean(result) });
+        return result?.value;
+      } catch (error) {
+        diagLog('error', 'db.meta.get.failed', { key, error });
+        throw error;
+      }
     }
 
     async function setMeta(key, value) {
-      const transaction = db.transaction(META_STORE, 'readwrite');
-      transaction.objectStore(META_STORE).put({ key, value });
-      await transactionComplete(transaction);
+      diagLog('info', 'db.meta.set.started', { key, valueType: typeof value });
+      try {
+        const transaction = db.transaction(META_STORE, 'readwrite');
+        const completion = transactionComplete(transaction, `meta.set.${key}`);
+        await requestResult(transaction.objectStore(META_STORE).put({ key, value }), `meta.set.${key}.request`);
+        await completion;
+        diagLog('info', 'db.meta.set.succeeded', { key });
+      } catch (error) {
+        diagLog('error', 'db.meta.set.failed', { key, error });
+        throw error;
+      }
     }
 
     async function migrateLegacyDatabase() {
-      if (!db || await getMeta('legacyMigrationComplete')) return 0;
+      diagLog('info', 'db.legacy_migration.started', { dbOpen: Boolean(db), legacyDbName: LEGACY_DB_NAME, legacyStore: LEGACY_STORE });
+      if (!db) {
+        diagLog('warn', 'db.legacy_migration.skipped', { reason: 'new database is not open' });
+        return 0;
+      }
+      const alreadyComplete = await getMeta('legacyMigrationComplete');
+      if (alreadyComplete) {
+        diagLog('info', 'db.legacy_migration.skipped', { reason: 'already complete' });
+        return 0;
+      }
       let legacyValues = [];
       try {
         legacyValues = await readLegacyDatabase();
       } catch (error) {
         console.warn('读取旧版数据库失败', error);
+        diagLog('warn', 'db.legacy_migration.read_failed', error);
       }
       const records = legacyValues.filter(validStoredRecord).map((value) => {
         const record = normalizeStoredRecord(value);
@@ -1490,30 +1965,54 @@
         record.name = record.name || `legacy_${record.fileType}_${record.id}.${extensionForMime(record.mimeType)}`;
         return record;
       });
+      diagLog('info', 'db.legacy_migration.records_prepared', { rawCount: legacyValues.length, validCount: records.length, totalBytes: records.reduce((sum, record) => sum + record.blob.size, 0) });
       if (records.length) await persistMany(records);
       await setMeta('legacyMigrationComplete', true);
+      diagLog('info', 'db.legacy_migration.completed', { migratedCount: records.length });
       return records.length;
     }
 
     function readLegacyDatabase() {
       return new Promise((resolve, reject) => {
-        const request = indexedDB.open(LEGACY_DB_NAME);
-        request.onerror = () => reject(request.error || new Error('无法打开旧版数据库'));
+        diagLog('info', 'db.legacy_open.requested', { name: LEGACY_DB_NAME });
+        let missingDatabase = false;
+        let request;
+        try { request = window.indexedDB.open(LEGACY_DB_NAME); }
+        catch (error) {
+          diagLog('error', 'db.legacy_open.sync_exception', error);
+          reject(error);
+          return;
+        }
+        request.onerror = () => {
+          if (missingDatabase) return;
+          const error = request.error || new Error('无法打开旧版数据库');
+          diagLog('error', 'db.legacy_open.failed', error);
+          reject(error);
+        };
         request.onupgradeneeded = () => {
+          missingDatabase = true;
+          diagLog('info', 'db.legacy_open.not_found', { action: 'creation transaction aborted' });
           request.transaction.abort();
           resolve([]);
         };
         request.onsuccess = async () => {
           const legacyDb = request.result;
-          if (!legacyDb.objectStoreNames.contains(LEGACY_STORE)) { legacyDb.close(); resolve([]); return; }
+          diagLog('info', 'db.legacy_open.succeeded', { version: legacyDb.version, stores: Array.from(legacyDb.objectStoreNames) });
+          if (!legacyDb.objectStoreNames.contains(LEGACY_STORE)) {
+            diagLog('info', 'db.legacy_store.not_found', { expectedStore: LEGACY_STORE });
+            legacyDb.close(); resolve([]); return;
+          }
           try {
             const transaction = legacyDb.transaction(LEGACY_STORE, 'readonly');
-            const values = await requestResult(transaction.objectStore(LEGACY_STORE).getAll());
-            await transactionComplete(transaction);
+            const completion = transactionComplete(transaction, 'legacy.getAll');
+            const values = await requestResult(transaction.objectStore(LEGACY_STORE).getAll(), 'legacy.getAll.request');
+            await completion;
             legacyDb.close();
+            diagLog('info', 'db.legacy_read.succeeded', { valueCount: values.length });
             resolve(values);
           } catch (error) {
             legacyDb.close();
+            diagLog('error', 'db.legacy_read.failed', error);
             reject(error);
           }
         };
@@ -1533,11 +2032,15 @@
     }
 
     function storageErrorMessage(error, subject) {
-      if (error?.name === 'QuotaExceededError') return `存储空间不足，${subject}未保存。请先导出并删除部分文件。`;
-      return `${subject}保存失败：${error?.message || '本地数据库不可用'}`;
+      const errorName = error?.name || error?.constructor?.name || 'UnknownError';
+      const errorCode = error?.code != null ? `/${error.code}` : '';
+      const suffix = `（${errorName}${errorCode}）请打开顶部“≡”复制诊断日志。`;
+      if (errorName === 'QuotaExceededError') return `存储空间不足，${subject}未保存。${suffix}`;
+      return `${subject}保存失败：${error?.message || '本地数据库不可用'} ${suffix}`;
     }
 
     function toast(message, type = '', duration = 3600) {
+      if (type === 'error') diagLog('error', 'ui.error_toast', { message });
       const element = document.createElement('div');
       element.className = `toast ${type}`;
       element.textContent = message;
@@ -1551,6 +2054,7 @@
       stopAuxiliaryStreams();
       clearPhotoUrl();
       closeModal();
+      closeDiagnostics();
       for (const url of cardUrls.values()) URL.revokeObjectURL(url);
       cardUrls.clear();
       db?.close();
