@@ -548,7 +548,7 @@
     const LEGACY_DB_NAME = 'PrivateMediaAlbum';
     const LEGACY_STORE = 'mediaFiles';
     const LEGACY_SEPARATOR = '|||__VIDEO_SEPARATOR__|||';
-    const APP_VERSION = '2026.07.19-ios-storage-download.3';
+    const APP_VERSION = '2026.07.19-ios-export-recovery.4';
     const DIAGNOSTIC_STORAGE_KEY = 'PrivateMediaAlbum:lastDiagnostics';
 
     const $ = (id) => document.getElementById(id);
@@ -1377,6 +1377,7 @@
         mimeType: normalizeMime(mimeType || blob.type, fileType),
         timestamp: new Date().toISOString(),
         name: name || '',
+        size: blob.size,
         blob
       };
     }
@@ -1443,12 +1444,12 @@
       const date = document.createElement('span');
       date.textContent = new Date(file.timestamp).toLocaleString('zh-CN', { hour12: false });
       const size = document.createElement('span');
-      size.textContent = formatBytes(file.blob.size);
+      size.textContent = formatBytes(file.size || file.blob?.size || 0);
       meta.append(date, size);
       const actions = document.createElement('div');
       actions.className = 'card-actions';
       const download = button('下载', 'btn');
-      download.addEventListener('click', () => downloadBlob(file.blob, defaultFileName(file)));
+      download.addEventListener('click', () => downloadRecord(file));
       const remove = button('删除', 'btn danger');
       remove.addEventListener('click', () => deleteRecord(file));
       actions.append(download, remove);
@@ -1525,6 +1526,71 @@
 
     function downloadBlob(blob, name) {
       presentDownload(blob, name);
+    }
+
+    async function downloadRecord(file) {
+      if (isBusy) return;
+      setBusy(true);
+      diagLog('info', 'download.record.prepare_started', { id: file.id, expectedBytes: file.size || file.blob?.size || 0 });
+      try {
+        const binaryData = await readRecordBinary(file);
+        const blob = new Blob([binaryData], { type: file.mimeType || 'application/octet-stream' });
+        file.blob = blob;
+        file.size = blob.size;
+        diagLog('info', 'download.record.prepare_completed', { id: file.id, bytes: blob.size });
+        presentDownload(blob, defaultFileName(file));
+      } catch (error) {
+        diagLog('error', 'download.record.prepare_failed', { id: file.id, error });
+        toast(`文件读取失败：${error?.message || '找不到媒体数据'}`, 'error', 7000);
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function readRecordBinary(file) {
+      if (file?.blob instanceof Blob && file.blob.size > 0) {
+        try {
+          const data = await file.blob.arrayBuffer();
+          if (data.byteLength > 0) return data;
+        } catch (error) {
+          diagLog('warn', 'media.runtime_blob.read_failed', { id: file.id, blobSize: file.blob.size, error });
+        }
+      }
+      if (db && file?.id) {
+        diagLog('info', 'media.database_recovery.started', { id: file.id });
+        const stored = await getRawStoredRecord(file.id);
+        const data = await binaryFromStoredRecord(stored);
+        if (data?.byteLength) {
+          file.blob = new Blob([data.slice(0)], { type: file.mimeType || stored?.mimeType || 'application/octet-stream' });
+          file.size = data.byteLength;
+          diagLog('info', 'media.database_recovery.succeeded', { id: file.id, bytes: data.byteLength });
+          return data;
+        }
+      }
+      const error = new Error('媒体条目存在，但其二进制数据已经不可用；请重新导入原文件');
+      error.name = 'MediaDataNotFoundError';
+      throw error;
+    }
+
+    async function getRawStoredRecord(id) {
+      if (!db) return null;
+      const transaction = db.transaction(FILE_STORE, 'readonly');
+      const completion = transactionComplete(transaction, 'file.recovery.get');
+      const [record] = await Promise.all([
+        requestResult(transaction.objectStore(FILE_STORE).get(id), 'file.recovery.get.request'),
+        completion
+      ]);
+      return record || null;
+    }
+
+    async function binaryFromStoredRecord(record) {
+      if (!record) return null;
+      if (record.binaryData instanceof ArrayBuffer) return record.binaryData.slice(0);
+      if (ArrayBuffer.isView(record.binaryData)) {
+        return record.binaryData.buffer.slice(record.binaryData.byteOffset, record.binaryData.byteOffset + record.binaryData.byteLength);
+      }
+      if (record.blob instanceof Blob && record.blob.size > 0) return record.blob.arrayBuffer();
+      return null;
     }
 
     function presentDownload(blob, name) {
@@ -1620,9 +1686,9 @@
       if (!files.length || isBusy) return;
       setBusy(true);
       ui.exportBtn.disabled = true;
-      diagLog('info', 'export.started', { fileCount: files.length, totalBytes: files.reduce((sum, file) => sum + file.blob.size, 0) });
+      diagLog('info', 'export.started', { fileCount: files.length, totalBytes: files.reduce((sum, file) => sum + (file.size || file.blob?.size || 0), 0) });
       try {
-        const zipBlob = await buildStoredZip(files.map((file) => ({ name: defaultFileName(file), blob: file.blob, date: new Date(file.timestamp) })));
+        const zipBlob = await buildStoredZip(files.map((file) => ({ name: defaultFileName(file), file, date: new Date(file.timestamp) })));
         downloadBlob(zipBlob, `media_album_${new Date().toISOString().slice(0, 10)}.zip`);
         diagLog('info', 'export.completed', { fileCount: files.length, zipBytes: zipBlob.size });
         toast(`已导出 ${files.length} 个文件`, 'success');
@@ -1774,7 +1840,9 @@
       let offset = 0;
       for (const entry of entries) {
         const name = encoder.encode(sanitizeFileName(entry.name));
-        const data = new Uint8Array(await entry.blob.arrayBuffer());
+        const binaryData = entry.file ? await readRecordBinary(entry.file) : await entry.blob.arrayBuffer();
+        const data = new Uint8Array(binaryData);
+        if (!data.byteLength) throw new Error(`导出项“${entry.name}”没有可用数据`);
         const crc = crc32(data);
         const { time, date } = toDosDateTime(entry.date);
         const local = new Uint8Array(30 + name.length);
@@ -1994,7 +2062,7 @@
       const fileType = record.fileType === 'photo' || String(record.mimeType).startsWith('image/') ? 'photo' : 'video';
       const mimeType = normalizeMime(record.mimeType || record.blob?.type, fileType);
       let blob = record.blob instanceof Blob ? record.blob : null;
-      if (!blob && record.binaryData instanceof ArrayBuffer) blob = new Blob([record.binaryData], { type: mimeType });
+      if (!blob && record.binaryData instanceof ArrayBuffer) blob = new Blob([record.binaryData.slice(0)], { type: mimeType });
       if (!blob && ArrayBuffer.isView(record.binaryData)) {
         const bytes = record.binaryData;
         blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)], { type: mimeType });
@@ -2002,7 +2070,9 @@
       return {
         id: String(record.id || makeId()), fileType,
         mimeType,
-        timestamp: record.timestamp || new Date().toISOString(), name: record.name || '', blob
+        timestamp: record.timestamp || new Date().toISOString(), name: record.name || '',
+        size: record.size || record.binaryData?.byteLength || blob?.size || 0,
+        blob
       };
     }
 
@@ -2019,12 +2089,14 @@
         mimeType: record.mimeType,
         timestamp: record.timestamp,
         name: record.name || '',
-        binaryData
+        size: binaryData.byteLength,
+        binaryData: binaryData.slice(0)
       };
+      const stableRuntimeBlob = new Blob([binaryData], { type: record.mimeType || record.blob.type || 'application/octet-stream' });
       diagLog('info', 'db.file.blob_converted_to_arraybuffer', {
         id: record.id, bytes: binaryData.byteLength, conversionMs: Math.round(performance.now() - started)
       });
-      return storedRecord;
+      return { storedRecord, stableRuntimeBlob };
     }
 
     async function persistRecord(record) {
@@ -2032,11 +2104,13 @@
       if (!db) { diagLog('warn', 'db.file.put.skipped', { ...summary, reason: 'db is null; memory-only mode' }); return; }
       diagLog('info', 'db.file.put.started', summary);
       try {
-        const storedRecord = await prepareRecordForStorage(record);
+        const prepared = await prepareRecordForStorage(record);
         const transaction = db.transaction(FILE_STORE, 'readwrite');
         const completion = transactionComplete(transaction, 'file.put');
-        const request = transaction.objectStore(FILE_STORE).put(storedRecord);
+        const request = transaction.objectStore(FILE_STORE).put(prepared.storedRecord);
         await Promise.all([requestResult(request, 'file.put.request'), completion]);
+        record.blob = prepared.stableRuntimeBlob;
+        record.size = prepared.storedRecord.size;
         diagLog('info', 'db.file.put.succeeded', summary);
       } catch (error) {
         diagLog('error', 'db.file.put.failed', { ...summary, error });
