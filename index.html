@@ -270,6 +270,43 @@
     .modal-media { width: 100%; max-height: calc(100vh - 48px); display: block; object-fit: contain; border-radius: 16px; background: #000; }
     .modal-close { position: absolute; z-index: 2; top: 12px; right: 12px; }
 
+    .diagnostics-dialog {
+      width: min(980px, 100%);
+      max-height: calc(100vh - 32px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: #0c1220;
+      box-shadow: var(--shadow);
+    }
+    .diagnostics-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 18px 20px;
+      border-bottom: 1px solid var(--line);
+    }
+    .diagnostics-head h2 { margin: 0; font-size: 20px; }
+    .diagnostics-head p { margin: 5px 0 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+    .diagnostics-body { min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px 20px 20px; }
+    .diagnostics-status { color: var(--muted); font-size: 12px; }
+    .diagnostics-output {
+      width: 100%;
+      min-height: min(56vh, 560px);
+      resize: vertical;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      color: #d9e6ff;
+      background: #050812;
+      font: 12px/1.58 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      tab-size: 2;
+    }
+    .diagnostics-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+
     .toast-stack { position: fixed; z-index: 100; right: 18px; bottom: 18px; width: min(380px, calc(100% - 36px)); display: grid; gap: 10px; pointer-events: none; }
     .toast { padding: 13px 15px; border: 1px solid var(--line); border-radius: 13px; background: rgba(24,34,53,.96); box-shadow: 0 16px 45px rgba(0,0,0,.34); color: var(--text); animation: toast-in .2s ease; }
     .toast.error { border-color: rgba(255,93,115,.48); }
@@ -293,6 +330,11 @@
       .capture-button { width: 60px; height: 60px; }
       .album-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
       .review-actions { padding: 6px 0; }
+      .diagnostics-dialog { max-height: calc(100vh - 16px); border-radius: 16px; }
+      .diagnostics-head { padding: 15px; }
+      .diagnostics-body { padding: 12px 15px 15px; }
+      .diagnostics-output { min-height: 56vh; font-size: 11px; }
+      .diagnostics-actions .btn { flex: 1; padding-inline: 10px; }
     }
     @media (max-width: 420px) {
       .brand h1 { font-size: 16px; }
@@ -314,6 +356,9 @@
         </div>
       </div>
       <div class="header-actions">
+        <button id="diagnosticsBtn" class="btn" type="button" title="查看并复制诊断日志">
+          <span aria-hidden="true">≡</span><span class="btn-text">诊断日志</span>
+        </button>
         <button id="exportBtn" class="btn" type="button" title="导出全部文件">
           <span aria-hidden="true">⇩</span><span class="btn-text">导出 ZIP</span>
         </button>
@@ -408,6 +453,28 @@
     </div>
   </div>
 
+  <div id="diagnosticsModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="diagnosticsTitle" hidden>
+    <div class="diagnostics-dialog">
+      <div class="diagnostics-head">
+        <div>
+          <h2 id="diagnosticsTitle">诊断日志</h2>
+          <p>包含设备与浏览器环境、存储容量、数据库生命周期和失败事务；不包含照片、视频或 Base64 内容。</p>
+        </div>
+        <button id="closeDiagnosticsBtn" class="btn icon ghost" type="button" aria-label="关闭诊断日志">×</button>
+      </div>
+      <div class="diagnostics-body">
+        <div id="diagnosticsStatus" class="diagnostics-status">正在收集环境信息…</div>
+        <textarea id="diagnosticsOutput" class="diagnostics-output" readonly spellcheck="false" aria-label="可复制的详细诊断日志"></textarea>
+        <div class="diagnostics-actions">
+          <button id="copyDiagnosticsBtn" class="btn primary" type="button">复制全部日志</button>
+          <button id="selectDiagnosticsBtn" class="btn" type="button">全选文本</button>
+          <button id="refreshDiagnosticsBtn" class="btn" type="button">刷新信息</button>
+          <button id="clearDiagnosticsBtn" class="btn danger" type="button">清空旧日志</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
 
   <footer><div class="footer-inner">私人影像相册 · 数据默认保存在浏览器本地，请定期导出备份。</div></footer>
@@ -435,7 +502,11 @@
       saveRecordBtn: $('saveRecordBtn'), discardRecordBtn: $('discardRecordBtn'), albumGrid: $('albumGrid'),
       fileCount: $('fileCount'), exportBtn: $('exportBtn'), importInput: $('importInput'),
       previewModal: $('previewModal'), modalContent: $('modalContent'), closeModalBtn: $('closeModalBtn'),
-      toastStack: $('toastStack'), storageHint: $('storageHint')
+      diagnosticsBtn: $('diagnosticsBtn'), diagnosticsModal: $('diagnosticsModal'),
+      closeDiagnosticsBtn: $('closeDiagnosticsBtn'), diagnosticsOutput: $('diagnosticsOutput'),
+      diagnosticsStatus: $('diagnosticsStatus'), copyDiagnosticsBtn: $('copyDiagnosticsBtn'),
+      selectDiagnosticsBtn: $('selectDiagnosticsBtn'), refreshDiagnosticsBtn: $('refreshDiagnosticsBtn'),
+      clearDiagnosticsBtn: $('clearDiagnosticsBtn'), toastStack: $('toastStack'), storageHint: $('storageHint')
     };
 
     let db = null;
