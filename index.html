@@ -1,168 +1,1335 @@
 <!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'"><title>拾光 · 私人相册</title>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#f7f8f4">
+<meta name="description" content="拾光私人相册，在浏览器中收藏照片和影片，支持加密备份。">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+<title>拾光 · 私人相册</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#faf9f6;color:#292e2a;font:16px/1.55 system-ui,-apple-system,"PingFang SC",sans-serif}header,main{max-width:1080px;margin:auto;padding:20px max(20px,env(safe-area-inset-left))}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #d6d8d1}.brand{font:italic bold 26px Georgia,serif}.brand i{color:#cc5935}header small{color:#536650}.hero{margin:20px 0 30px;padding:clamp(26px,5vw,60px);background:#e8ece2;position:relative;overflow:hidden;border-radius:22px}.hero:after{content:"";position:absolute;width:190px;height:225px;right:7%;top:26%;border:10px solid #f8f6e9;border-bottom-width:34px;transform:rotate(13deg);background:radial-gradient(circle at 70% 25%,#ffe4a6 0 11%,transparent 12%),linear-gradient(155deg,transparent 53%,#526c62 54% 66%,#344e45 67%),linear-gradient(35deg,#8f9d79 44%,#c4d6c8 45%);box-shadow:-16px 9px 0 #ced2bf;pointer-events:none}.hero>*{position:relative;z-index:1}h1{font:600 clamp(38px,6vw,66px)/1.2 Georgia,"Songti SC",serif;letter-spacing:-.04em;margin:0}p{color:#556054}.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}button,.btn{border:1px solid #d0d4c9;background:#fff;color:#2b392d;padding:10px 16px;border-radius:10px;cursor:pointer;font:inherit;min-height:44px}.picker{position:relative;display:inline-flex;align-items:center;overflow:hidden}.picker input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;font-size:16px}.picker:focus-within{outline:2px solid #304e42;outline-offset:3px}.picker:has(input:disabled){opacity:.5}button:disabled{opacity:.5;cursor:default}.primary{background:#304e42;color:white;border-color:#304e42}.toolbar{justify-content:space-between}.tabs{display:flex;gap:5px}.tabs button{border:0;background:transparent;padding:7px 12px}.tabs [aria-pressed=true]{background:#e6eadf;color:#244a38;font-weight:bold}h2{font-size:24px;margin-bottom:8px}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin:20px 0}.tile{padding:0;overflow:hidden;text-align:left;border-radius:12px;background:white}.tile :is(img,video){width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#e2e5dc}.tile span{display:block;padding:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}.empty{border:1px dashed #bcc5b8;text-align:center;padding:40px 14px;border-radius:15px}.empty b{font-size:20px}.empty p{margin-bottom:0}.foot{font-size:14px;margin:20px 0;color:#60685f}dialog{border:1px solid #ddd;border-radius:16px;width:min(440px,93vw);padding:22px;max-height:90dvh;overflow:auto}dialog::backdrop{background:#1a2521aa}dialog h2{margin-top:0}input[type=password]{width:100%;margin:6px 0 12px;padding:12px;font:inherit;border:1px solid #adb7a9;border-radius:8px}#dropZone{display:block;padding:16px;background:#e8ece2;border:1px dashed #99a798;border-radius:10px}#archive{display:block;width:100%;margin-top:10px;font:inherit;min-height:44px}#viewer{width:min(900px,96vw)}#screen>*{width:100%;max-height:64dvh;object-fit:contain;background:#17201c}#title{overflow-wrap:anywhere}#msg{color:#853a25;white-space:pre-wrap}progress{width:100%;accent-color:#426950}body{padding-bottom:env(safe-area-inset-bottom)}[hidden]{display:none!important}@media(max-width:640px){.hero:after{width:78px;height:96px;right:6%;top:-16px;opacity:.8}.hero p{max-width:80%}.hero{padding:26px 18px}.hero .row{gap:6px}.hero .picker{padding:9px 12px}#grid{grid-template-columns:repeat(2,minmax(0,1fr))}main{padding-top:5px}}
-</style><noscript>请在支持 JavaScript 的浏览器中打开此相册。iOS 的“文件”预览可能无法运行相册。</noscript><header><span class="brand">Folio<i>.</i> 拾光</span><small>● 本地相册</small></header><main><section class="hero"><h1>私人影集</h1><p>在这台设备上，收藏你的照片与影片。</p><div class="row"><label class="btn picker primary" for="media">＋ 添加影像<input id="media" type="file" multiple accept="image/*,video/*"></label><label class="btn picker" for="cam">拍照<input id="cam" type="file" accept="image/*" capture="environment"></label><label class="btn picker" for="rec">录像<input id="rec" type="file" accept="video/*" capture="environment"></label></div></section><div class="row toolbar"><div><h2>我的馆藏</h2><small id="count">正在读取…</small></div><div class="row"><button id="restore">导入文件</button><button id="backup">加密导出</button></div></div><hr style="border:0;border-top:1px solid #dedfd8;margin:18px 0"><div class="tabs" id="tabs"><button aria-pressed="true">全部</button><button aria-pressed="false">照片</button><button aria-pressed="false">影片</button></div><p id="msg" role="status"></p><progress id="progress" hidden></progress><div id="grid"></div><nav id="pages" class="row" aria-label="馆藏分页" hidden><button id="prev">上一页</button><span id="pageNumber"></span><button id="next">下一页</button></nav><section class="empty" id="empty"><b>影集还是空的</b><p>添加第一张照片，或从备份恢复馆藏。</p></section><p class="foot">馆藏保存在当前浏览器中。清理浏览器数据前，请先保存加密备份。</p></main>
-<dialog id="importBox"><h2>导入文件</h2><p>选择加密备份、旧版 ZIP/TXT 或原始影像。</p><label id="dropZone" for="archive">选择或拖入文件<input id="archive" type="file" multiple></label><p class="foot">如果旧 .folio 文件呈灰色，请在“文件”中将后缀改为 .bin，再选择它。密码和备份内容不受影响。</p><button id="leaveImport">取消</button></dialog>
-<dialog id="box"><form id="form"><h2 id="action"></h2><p id="hint"></p><label>备份密码<input type="password" required id="pw"></label><label id="again">确认密码<input type="password" id="repeat" autocomplete="new-password"></label><div class="row"><button type="submit" class="primary">继续</button><button type="button" id="cancel">取消</button></div></form></dialog>
-<dialog id="savebox"><h2>备份已生成</h2><p>请保存到“文件”或外部存储。</p><div class="row"><button id="share" class="primary">分享或存储</button><a class="btn" id="down" download>下载备份</a><button id="done">完成</button></div></dialog>
-<dialog id="viewer"><h2 id="title"></h2><div id="screen"></div><p id="viewError" role="status" hidden>当前浏览器无法预览这种格式，原件仍可随相册备份导出。</p><div class="row"><button id="closeView">关闭</button><button id="del">删除影像</button></div></dialog>
+:root {
+  color-scheme: light;
+  --paper: #f7f8f4;
+  --white: #fff;
+  --ink: #192820;
+  --muted: #526257;
+  --line: #d7ded3;
+  --green: #284b3b;
+  --green-soft: #e9efe6;
+  --sage: #a8c4ad;
+  --accent: #d5edab;
+  --danger: #9a3827;
+  --round: 14px;
+  font: 16px/1.55 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); }
+[hidden] { display: none !important; }
+a { color: inherit; }
+button, input, select { font: inherit; }
+button, a.btn, .picker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 9px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--white);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+button:not(:disabled):hover, a.btn:hover, .picker:hover { background: var(--green-soft); }
+button:active:not(:disabled), .picker:active { transform: translateY(1px); }
+button:disabled { opacity: .48; cursor: default; }
+button.primary { background: var(--green); border-color: var(--green); color: var(--white); }
+button.primary:hover:not(:disabled) { background: #1e392d; }
+button.subtle { background: transparent; }
+:focus-visible, .picker:focus-within { outline: 2px solid var(--green); outline-offset: 3px; }
+:focus:not(:focus-visible) { outline: none; }
+.picker { position: relative; overflow: hidden; }
+.picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.picker:has(input:disabled) { opacity: .48; cursor: default; }
+.wrap {
+  width: min(100%, 1184px);
+  margin-inline: auto;
+  padding-left: max(24px, env(safe-area-inset-left));
+  padding-right: max(24px, env(safe-area-inset-right));
+}
+.masthead { border-bottom: 1px solid var(--line); }
+.masthead .wrap {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 69px;
+  padding-top: env(safe-area-inset-top);
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 750; letter-spacing: .04em; }
+.brand-mark {
+  position: relative;
+  width: 31px;
+  height: 31px;
+  border-radius: 9px;
+  background: var(--green);
+}
+.brand-mark::before, .brand-mark::after {
+  position: absolute;
+  inset: 8px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  content: "";
+}
+.brand-mark::after { transform: rotate(45deg); }
+.version { color: var(--muted); font: 600 .82rem/1.2 system-ui, sans-serif; letter-spacing: .03em; }
+.layout { display: flex; min-height: calc(100svh - 69px); flex-direction: column; }
+.gallery { flex: 1; }
+.gallery-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  padding-block: clamp(24px, 5vw, 55px) 24px;
+}
+.gallery-head h1 {
+  margin: 0;
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  line-height: 1.15;
+  letter-spacing: -.035em;
+}
+.gallery-head p { margin: 10px 0 0; color: var(--muted); font-size: .92rem; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.gallery-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-block: 14px;
+}
+.tabs { display: flex; gap: 2px; padding: 3px; background: var(--green-soft); border-radius: 12px; }
+.tabs button { min-width: 66px; min-height: 40px; padding: 5px 12px; border: 1px solid transparent; background: transparent; }
+.tabs [aria-pressed="true"] { background: var(--white); border-color: var(--line); color: var(--green); }
+.toolbar-actions { justify-content: flex-end; }
+.icon {
+  display: inline-block;
+  width: 17px;
+  height: 17px;
+  position: relative;
+  flex: 0 0 auto;
+}
+.icon-plus::before, .icon-plus::after {
+  position: absolute;
+  top: 7px;
+  left: 2px;
+  width: 13px;
+  height: 2px;
+  border-radius: 2px;
+  content: "";
+  background: currentColor;
+}
+.icon-plus::after { transform: rotate(90deg); }
+.icon-camera { width: 17px; height: 12px; border: 1.5px solid; border-radius: 3px; }
+.icon-camera::before { content: ""; position: absolute; width: 5px; height: 5px; border: 1.5px solid; border-radius: 50%; top: 2px; left: 4.5px; }
+.icon-camera::after { content: ""; position: absolute; width: 5px; border-top: 2px solid; top: -3px; left: 2px; }
+.icon-video { width: 14px; height: 12px; border: 1.5px solid; border-radius: 3px; margin-right: 4px; }
+.icon-video::after { content: ""; position: absolute; width: 4px; height: 7px; border: 1.5px solid; border-radius: 1px; left: 100%; top: 1px; }
+.icon-lock { width: 13px; height: 11px; border: 1.5px solid; border-radius: 3px; margin-top: 4px; }
+.icon-lock::before { content: ""; position: absolute; width: 5px; height: 6px; border: 1.5px solid; border-bottom: 0; border-radius: 5px 5px 0 0; left: 2px; top: -7px; }
+#operation:has(#msg:not(:empty)), #operation:has(#progress:not([hidden])) {
+  position: sticky;
+  top: max(6px, env(safe-area-inset-top));
+  z-index: 2;
+  margin-bottom: 18px;
+  border-radius: 11px;
+  border: 1px solid #d2ddce;
+  background: #edf3e8;
+  padding: 10px 14px;
+}
+#msg { margin: 0; color: var(--green); white-space: pre-wrap; overflow-wrap: anywhere; font-size: .92rem; }
+#msg:empty { display: none; }
+#msg[data-error="true"], .error { color: var(--danger); }
+progress {
+  display: block;
+  width: 100%;
+  height: 9px;
+  margin-block: 8px 2px;
+  overflow: hidden;
+  appearance: none;
+  border: 0;
+  border-radius: 20px;
+  background-color: #dbe4d7;
+  accent-color: var(--green);
+}
+progress::-webkit-progress-bar { background-color: #dbe4d7; }
+progress::-webkit-progress-value { border-radius: 20px; background-color: var(--green); }
+progress::-moz-progress-bar { border-radius: 20px; background-color: var(--green); }
+progress:indeterminate { appearance: auto; }
+#grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr));
+  gap: clamp(8px, 1.4vw, 16px);
+}
+.tile {
+  display: block;
+  position: relative;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  white-space: normal;
+  text-align: left;
+}
+.tile:hover:not(:disabled) { background: var(--green-soft); border-color: var(--sage); }
+.tile > img, .tile > video, .tile-media {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  overflow: hidden;
+  background: var(--green-soft);
+}
+.tile-media { position: relative; }
+.tile-media img, .tile-media video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tile > span, .tile-name { display: block; padding: 10px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; }
+.tile > .tile-media { padding: 0; }
+.tile-kind, .tile-fallback {
+  position: absolute;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  border-radius: 7px;
+  font-size: .82rem;
+}
+.tile-kind { right: 7px; bottom: 7px; padding: 4px 8px; background: #14251fe8; color: var(--white); }
+.tile-fallback { inset: 0; justify-content: center; padding: 8px; border-radius: 0; background: var(--green-soft); color: var(--green); }
+.tile-detail { display: block; padding: 0 12px 10px; color: var(--muted); font-size: .8rem; }
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 274px;
+  padding: 24px 18px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--white);
+  text-align: center;
+}
+.empty::before {
+  display: block;
+  width: 76px;
+  height: 59px;
+  margin-bottom: 18px;
+  background: radial-gradient(circle at 73% 25%, #fff5ca 0 8%, transparent 9%),
+              linear-gradient(146deg, transparent 51%, #68937d 52% 66%, #385f50 67%),
+              linear-gradient(25deg, #adccaa 44%, #dfefdd 45%);
+  border: 4px solid var(--white);
+  border-bottom-width: 9px;
+  border-radius: 7px;
+  outline: 1px solid var(--line);
+  box-shadow: -6px 6px 0 var(--green-soft);
+  transform: rotate(-7deg);
+  content: "";
+}
+.empty b { font-size: 1.15rem; }
+.empty p { margin: 6px 0 0; max-width: 28ch; color: var(--muted); font-size: .92rem; }
+#pages { justify-content: center; margin-top: 20px; }
+#pageNumber { min-width: 62px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+.local-note { margin-top: 28px; border-top: 1px solid var(--line); padding-block: 18px max(18px, env(safe-area-inset-bottom)); }
+.local-note p { max-width: 68ch; margin: 0; color: var(--muted); font-size: .84rem; }
+dialog {
+  width: min(92vw, 448px);
+  max-height: 90vh;
+  max-height: 90dvh;
+  padding: clamp(18px, 4vw, 26px);
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--white);
+  color: var(--ink);
+  box-shadow: 0 14px 46px #101e172c;
+}
+dialog::backdrop { background: #142b21a6; }
+dialog h2 { margin: 0 0 8px; font-size: 1.35rem; line-height: 1.3; overflow-wrap: anywhere; }
+dialog p { margin: 0 0 16px; color: var(--muted); }
+dialog .foot { font-size: .88rem; margin-block: 14px; }
+dialog .row { margin-top: 16px; }
+#dropZone {
+  display: block;
+  padding: 13px;
+  border: 1px dashed #9cb6a3;
+  border-radius: 11px;
+  color: var(--green);
+  background: #f0f5ed;
+  font-size: .93rem;
+  font-weight: 600;
+}
+#archive { display: block; width: 100%; margin-top: 8px; color: var(--muted); }
+#archive::file-selector-button {
+  margin-right: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 11px;
+  background: var(--white);
+  color: var(--ink);
+  cursor: pointer;
+}
+dialog form > label { display: block; font-weight: 600; }
+input[type="password"] {
+  display: block;
+  width: 100%;
+  margin: 6px 0 12px;
+  padding: 10px 12px;
+  min-height: 46px;
+  border: 1px solid #aab8ab;
+  border-radius: 8px;
+}
+#viewer { width: min(95vw, 900px); }
+#screen > * { display: block; width: 100%; max-height: 64dvh; border-radius: 9px; object-fit: contain; background: #17201c; }
+#del { color: var(--danger); margin-left: auto; }
+@media (max-width: 640px) {
+  .wrap {
+    padding-left: max(14px, env(safe-area-inset-left));
+    padding-right: max(14px, env(safe-area-inset-right));
+  }
+  .masthead .wrap { min-height: 57px; }
+  .layout { min-height: calc(100svh - 57px); }
+  .gallery-head { display: grid; gap: 17px; padding-block: 23px 17px; }
+  .gallery-head p { margin-top: 7px; }
+  .gallery-controls { gap: 7px; }
+  .gallery-controls button { padding-inline: 9px; font-size: .9rem; }
+  .tabs button { min-width: 47px; }
+  #grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 350px) {
+  button, a.btn, .picker { padding-inline: 10px; }
+  .row { gap: 6px; }
+  .gallery-controls button { padding-inline: 5px; }
+  #backup .icon { display: none; }
+}
+</style>
+</head>
+<body>
+<header class="masthead">
+  <div class="wrap">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>拾光</div>
+    <span class="version" aria-label="版本 1.0.0">v1.0.0</span>
+  </div>
+</header>
+<main class="wrap layout">
+  <noscript><p>请在 Safari 浏览器中打开此相册，以使用本地存储和文件选择。</p></noscript>
+  <section class="gallery" aria-labelledby="galleryTitle">
+    <div class="gallery-head">
+      <div>
+        <h1 id="galleryTitle">私人相册</h1>
+        <p id="count">正在读取相册…</p>
+      </div>
+      <div class="row" aria-label="添加到相册">
+        <button class="primary" id="restore" type="button"><span class="icon icon-plus" aria-hidden="true"></span>导入文件</button>
+        <label class="picker" for="cam"><span class="icon icon-camera" aria-hidden="true"></span>拍照<input id="cam" type="file" accept="image/*" capture="environment" aria-label="拍照"></label>
+        <label class="picker" for="rec"><span class="icon icon-video" aria-hidden="true"></span>录像<input id="rec" type="file" accept="video/*" capture="environment" aria-label="录像"></label>
+      </div>
+    </div>
+    <div class="gallery-controls">
+      <div class="tabs" id="tabs" role="group" aria-label="按类型筛选">
+        <button type="button" aria-pressed="true">全部</button><button type="button" data-filter="image" aria-pressed="false">照片</button><button type="button" data-filter="video" aria-pressed="false">影片</button>
+      </div>
+      <div class="row toolbar-actions">
+        <button class="subtle" id="backup" type="button" disabled><span class="icon icon-lock" aria-hidden="true"></span>加密备份</button>
+      </div>
+    </div>
+    <div id="operation">
+      <p id="msg" role="status"></p>
+      <progress id="progress" aria-label="当前操作进度" hidden></progress>
+    </div>
+    <div id="grid"></div>
+    <nav id="pages" class="row" aria-label="相册分页" hidden>
+      <button id="prev" type="button">上一页</button><span id="pageNumber"></span><button id="next" type="button">下一页</button>
+    </nav>
+    <div class="empty" id="empty" hidden>
+      <b id="emptyTitle">相册还是空的</b>
+      <p id="emptyDetail">可导入照片、影片或以前的备份。</p>
+    </div>
+  </section>
+  <footer class="local-note">
+    <p>相册保存在当前浏览器。清理浏览器数据前，请先保存加密备份。</p>
+  </footer>
+</main>
+<dialog id="importBox" aria-labelledby="importTitle">
+  <h2 id="importTitle">导入文件</h2>
+  <p>可多选照片和影片，或选择一个加密备份、旧版 ZIP 或 TXT。</p>
+  <label id="dropZone" for="archive">选择文件或拖到这里<input id="archive" type="file" multiple></label>
+  <p class="foot">如果 iPhone 上的旧备份呈灰色，可在「文件」中将后缀从 .folio 改为 .bin。导入时仍用原密码。</p>
+  <button id="leaveImport" type="button">取消</button>
+</dialog>
+<dialog id="box" aria-labelledby="action" aria-describedby="hint">
+  <form id="form">
+    <h2 id="action"></h2>
+    <p id="hint"></p>
+    <label>备份密码<input type="password" required id="pw"></label>
+    <label id="again">确认密码<input type="password" id="repeat" autocomplete="new-password"></label>
+    <div class="row"><button type="submit" class="primary">继续</button><button type="button" id="cancel">取消</button></div>
+  </form>
+</dialog>
+<dialog id="savebox" aria-labelledby="saveTitle">
+  <h2 id="saveTitle">备份已生成</h2>
+  <p>请将备份保存在「文件」或外部存储中。</p>
+  <div class="row"><button type="button" id="share" class="primary">分享或存储</button><a class="btn" id="down" download>下载备份</a><button type="button" id="done">完成</button></div>
+</dialog>
+<dialog id="viewer" aria-labelledby="title">
+  <h2 id="title"></h2>
+  <p id="viewMeta"></p>
+  <div id="screen"></div>
+  <p id="viewError" class="error" role="status" hidden>此浏览器无法预览这个格式。原件可以随相册备份导出。</p>
+  <div class="row"><button type="button" id="closeView">关闭</button><a class="btn" id="original" download>下载原件</a><button type="button" id="del">删除影像</button></div>
+</dialog>
 <script>
 'use strict';
-const $=id=>document.getElementById(id), enc=new TextEncoder(), dec=new TextDecoder(), chunk=4*1024*1024;
-let db,rows=[],filter=0,busy=false,incoming=null,saveFile,saveURL,viewURL,selected,observer,epoch=0;
-const urls=new Set(), req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}), finished=t=>new Promise((ok,no)=>{t.oncomplete=ok;t.onabort=()=>no(t.error||Error('写入中断'))});
-function fail(s){throw Error(s)}
-function note(s){$('msg').textContent=s}
-function meter(n,total){let p=$('progress');p.hidden=false;p.max=total||1;p.value=n}
-async function run(fn){if(busy)return;busy=true;note('');document.querySelector('main').inert=true;try{await fn()}catch(e){note(e.name==='QuotaExceededError'?'设备空间不足，写入已取消。':e.message||'操作失败')}finally{busy=false;document.querySelector('main').inert=false;$('progress').hidden=true}}
-function store(name){return db.transaction(name).objectStore(name)}
-async function init(){let r=indexedDB.open('folio-local-v1',1);r.onupgradeneeded=()=>{for(let n of ['items','data'])r.result.createObjectStore(n)};db=await req(r);await refresh()}
-async function refresh(){rows=await req(store('items').getAll());rows.sort((a,b)=>b.date-a.date);render()}
-const pageSize=48;
-let pageIndex=0;
-function render(){epoch++;let current=epoch;observer?.disconnect();urls.forEach(u=>URL.revokeObjectURL(u));urls.clear();let grid=$('grid');grid.replaceChildren();$('count').textContent=rows.length+' 项影像 · '+(rows.reduce((n,r)=>n+r.size,0)/1048576).toFixed(1)+' MB';$('backup').disabled=!rows.length;
-observer=new IntersectionObserver(entries=>{
-  for(let event of entries){
-    const el=event.target;
-    if(!event.isIntersecting){
-      delete el.dataset.loading;
-      if(el.dataset.url){
-        el.removeAttribute('src');
-        if(el.tagName==='VIDEO')el.load();
-        URL.revokeObjectURL(el.dataset.url);
-        urls.delete(el.dataset.url);
-        delete el.dataset.url;
-      }
-      continue;
-    }
-    if(el.dataset.url||el.dataset.loading)continue;
-    el.dataset.loading='yes';
-    readOriginal(el.dataset.id,el.dataset.type).then(blob=>{
-      if(current!==epoch||!el.dataset.loading||el.dataset.url||!blob)return;
-      const url=URL.createObjectURL(blob);
-      urls.add(url);
-      el.dataset.url=url;
-      el.src=url+(el.tagName==='VIDEO'?'#t=0.001':'');
-      delete el.dataset.loading;
-    }).catch(()=>{delete el.dataset.loading;note('读取预览失败')});
-  }
-},{rootMargin:'240px'});
-let shown=rows.filter(r=>!filter||(filter===2)===r.type.startsWith('video/'));$('empty').hidden=!!shown.length;$('empty').firstElementChild.textContent=rows.length?'此分类暂无影像':'影集还是空的';const pageCount=Math.ceil(shown.length/pageSize);
-pageIndex=Math.min(pageIndex,Math.max(0,pageCount-1));
-$('pages').hidden=pageCount<2;
-$('pageNumber').textContent=(pageIndex+1)+' / '+pageCount;
-$('prev').disabled=pageIndex===0;
-$('next').disabled=pageIndex+1>=pageCount;
-for(let r of shown.slice(pageIndex*pageSize,(pageIndex+1)*pageSize)){let v=r.type.startsWith('video/'),b=document.createElement('button'),im=document.createElement(v?'video':'img'),s=document.createElement('span');b.className='tile';im.dataset.id=r.id;im.dataset.type=r.type;if(v){im.preload='metadata';im.muted=true;im.playsInline=true}else im.alt='';s.textContent=(v?'▶ ':'')+r.name;b.append(im,s);grid.append(b);observer.observe(im);b.onclick=()=>run(async()=>{let blob=await readOriginal(r.id,r.type);selected=r;let el=document.createElement(v?'video':'img');viewURL=URL.createObjectURL(blob);el.src=viewURL;if(v){el.controls=true;el.playsInline=true}$('viewError').hidden=true;el.onerror=()=>{$('viewError').hidden=false};$('screen').replaceChildren(el);$('title').textContent=r.name;$('viewer').showModal()})}}
-function changePage(step){pageIndex+=step;render();$('tabs').scrollIntoView({block:'start'})}
-$('prev').onclick=()=>changePage(-1);
-$('next').onclick=()=>changePage(1);
-$('tabs').onclick=e=>{if(e.target.tagName!=='BUTTON')return;pageIndex=0;filter=[...$('tabs').children].indexOf(e.target);for(let b of $('tabs').children)b.setAttribute('aria-pressed',b===e.target);render()};
-$('closeView').onclick=()=>$('viewer').close();$('viewer').onclose=()=>{$('screen').replaceChildren();URL.revokeObjectURL(viewURL)};
-$('del').onclick=()=>{if(confirm('从本机相册删除这项影像？'))run(async()=>{let t=db.transaction(['data','items'],'readwrite');for(let n of ['data','items'])t.objectStore(n).delete(selected.id);await finished(t);$('viewer').close();await refresh()})};
-function entry(blob,name,type,date){return {blob,meta:{id:Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),name,type,size:blob.size,date:Number.isFinite(date)?date:Date.now()}}}
-async function readOriginal(id,type){
-  const data=await req(store('data').get(id));
-  if(!data)fail('本地原件读取失败，请刷新相册重试');
-  return data instanceof Blob ? data : new Blob(data,{type});
+
+const $ = id => document.getElementById(id);
+const CHUNK_SIZE = 4 * 1024 * 1024;
+const PAGE_SIZE = 48;
+const IMPORT_LOCK = 'folio-write-zip';
+const PENDING_ZIP = 'pending-zip';
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+const mediaType = /^(image|video)\/[a-z0-9.+-]+$/i;
+const dateFormat = new Intl.DateTimeFormat('zh-CN', {year: 'numeric', month: 'short', day: 'numeric'});
+const thumbnailKey = id => ['thumbnail', id];
+
+let db;
+let rows = [];
+let filter = '';
+let pageIndex = 0;
+let busy = false;
+let incoming = null;
+let backupFile;
+let backupUrl;
+let viewerUrl;
+let selected;
+let previewObserver;
+let previewGeneration = 0;
+let previewsInFlight = 0;
+const previewQueue = new Map();
+const previewUrls = new Map();
+
+function fail(message) {
+  throw new Error(message);
 }
-async function writeBatch(records){
-  const tx=db.transaction(['data','items'],'readwrite');
-  const done=finished(tx);
-  try{
-    for(const {blob,meta} of records){
-      tx.objectStore('data').add(blob,meta.id);
-      tx.objectStore('items').add(meta,meta.id);
-    }
-  }catch(error){
-    tx.abort();await done.catch(()=>{});throw error;
+
+function note(message, status = '') {
+  $('msg').textContent = message;
+  $('msg').dataset.error = status === 'error' ? 'true' : 'false';
+}
+
+function progress(value) {
+  $('progress').hidden = false;
+  $('progress').max = 100;
+  $('progress').value = Math.min(100, Math.max(0, value));
+}
+
+function formatSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+  if (bytes < 1073741824) return (bytes / 1048576).toFixed(1) + ' MB';
+  return (bytes / 1073741824).toFixed(2) + ' GB';
+}
+
+function errorMessage(error) {
+  if (error.name === 'QuotaExceededError') return '设备上的相册空间不足。本次操作未完成。';
+  return error.message || '操作未完成，请重试。';
+}
+
+async function run(operation) {
+  if (busy) return;
+  busy = true;
+  $('grid').setAttribute('aria-busy', 'true');
+  for (const id of ['restore', 'cam', 'rec', 'backup', 'del']) $(id).disabled = true;
+  note('');
+  try {
+    await operation();
+  } catch (error) {
+    note(errorMessage(error), 'error');
+  } finally {
+    busy = false;
+    $('grid').setAttribute('aria-busy', 'false');
+    for (const id of ['restore', 'cam', 'rec', 'del']) $(id).disabled = false;
+    $('backup').disabled = !rows.length;
+    $('progress').hidden = true;
+    loadPreviews();
+  }
+}
+
+function requestResult(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function transactionDone(transaction) {
+  return new Promise((resolve, reject) => {
+    let requestError;
+    transaction.onerror = event => { requestError = event.target.error; };
+    transaction.oncomplete = resolve;
+    transaction.onabort = () => reject(requestError || transaction.error || Error('本地写入已取消。'));
+  });
+}
+
+async function writeStores(names, write) {
+  const transaction = db.transaction(names, 'readwrite');
+  const done = transactionDone(transaction);
+  try {
+    write(transaction);
+  } catch (error) {
+    transaction.abort();
+    await done.catch(() => {});
+    throw error;
   }
   await done;
 }
-async function insert(all){
-  if(!all.length)fail('没有可导入的影像');
-  note('正在保存 '+all.length+' 项影像…');
-  try{await writeBatch(all)}catch(error){
-    if(!['UnknownError','DataCloneError','DataError'].includes(error.name))throw error;
-    const records=[];
-    for(const {blob,meta} of all){
-      const parts=[];
-      for(let pos=0;pos<blob.size;pos+=chunk)parts.push(await blob.slice(pos,pos+chunk).arrayBuffer());
-      records.push({blob:parts,meta});
-      meter(records.length,all.length);
-    }
-    await writeBatch(records);
-  }
-  pageIndex=0;await refresh();note('已添加 '+all.length+' 项影像');
+
+function readStored(name, key) {
+  return requestResult(db.transaction(name).objectStore(name).get(key));
 }
-async function importFiles(files){
-  if(!files.length)return;
-  const media=[];
-  for(const f of files){
-    note('正在读取 '+f.name+'…');
-    const isMedia=/^(image|video)\//i.test(f.type);
-    if(!isMedia){
-      const sig=await f.slice(0,8).text();
-      const folio=sig==='FOLIO001', zip=sig.startsWith('PK'), txt=/\.txt$/i.test(f.name);
-      if(folio||zip||txt){
-        if(files.length!==1)fail('请一次选择一个备份，照片和视频可以多选。');
-        if(folio)return ask(f);
-        if(zip)return legacyZip(f);
-        return legacyTxt(f);
+
+function listItems() {
+  return requestResult(db.transaction('items').objectStore('items').getAll());
+}
+
+async function init() {
+  const request = indexedDB.open('folio-local-v1', 1);
+  request.onupgradeneeded = () => {
+    request.result.createObjectStore('items');
+    request.result.createObjectStore('data');
+  };
+  db = await requestResult(request);
+  await refresh();
+  if (navigator.locks) {
+    navigator.locks.request(IMPORT_LOCK, {ifAvailable: true}, lock => {
+      if (lock) return removeInterruptedZips();
+    }).catch(() => {});
+  }
+}
+
+async function refresh() {
+  rows = await listItems();
+  rows.sort((first, second) => second.date - first.date);
+  $('count').textContent = rows.length + ' 项影像 · ' + formatSize(rows.reduce((total, item) => total + item.size, 0));
+  $('backup').disabled = busy || !rows.length;
+  render();
+}
+
+async function readOriginal(id, type) {
+  const data = await readStored('data', id);
+  if (!data) fail('本机找不到这份原件。请尝试从备份恢复。');
+  return data instanceof Blob ? data : new Blob(data, {type});
+}
+
+function clearPreview(image) {
+  const url = previewUrls.get(image);
+  if (!url) return;
+  image.removeAttribute('src');
+  URL.revokeObjectURL(url);
+  previewUrls.delete(image);
+}
+
+function render() {
+  const generation = ++previewGeneration;
+  previewObserver?.disconnect();
+  previewQueue.clear();
+  for (const image of previewUrls.keys()) clearPreview(image);
+
+  const shown = filter ? rows.filter(item => item.type.startsWith(filter + '/')) : rows;
+  const pageCount = Math.ceil(shown.length / PAGE_SIZE);
+  pageIndex = Math.min(pageIndex, Math.max(0, pageCount - 1));
+  $('pages').hidden = pageCount < 2;
+  $('pageNumber').textContent = (pageIndex + 1) + ' / ' + pageCount;
+  $('prev').disabled = pageIndex === 0;
+  $('next').disabled = pageIndex + 1 >= pageCount;
+  $('empty').hidden = shown.length > 0;
+  $('emptyTitle').textContent = rows.length ? '这个分类里还没有影像' : '从一张照片开始';
+  $('emptyDetail').textContent = rows.length ? '切换到其他分类查看已保存的影像。' : '选择「导入」添加照片、视频或恢复整份备份，也可以直接拍摄。';
+
+  const cards = document.createDocumentFragment();
+  const cardImages = new Map();
+  for (const item of shown.slice(pageIndex * PAGE_SIZE, (pageIndex + 1) * PAGE_SIZE)) {
+    const isVideo = item.type.startsWith('video/');
+    const button = document.createElement('button');
+    const media = document.createElement('span');
+    const image = document.createElement('img');
+    const fallback = document.createElement('span');
+    const name = document.createElement('span');
+    const detail = document.createElement('span');
+
+    button.className = 'tile';
+    button.type = 'button';
+    button.onclick = () => run(() => openViewer(item));
+    media.className = 'tile-media';
+    image.alt = '';
+    image.decoding = 'async';
+    image.hidden = true;
+    fallback.className = isVideo ? 'tile-kind' : 'tile-fallback';
+    fallback.setAttribute('aria-hidden', 'true');
+    fallback.textContent = isVideo ? '▶' : '照片';
+    name.className = 'tile-name';
+    name.textContent = item.name;
+    detail.className = 'tile-detail';
+    detail.textContent = (isVideo ? '影片 · ' : '') + displayDate(item.date);
+
+    media.append(image, fallback);
+    button.append(media, name, detail);
+    cards.append(button);
+    cardImages.set(media, {image, fallback, item, visible: false});
+  }
+  $('grid').replaceChildren(cards);
+
+  if (!('IntersectionObserver' in window)) {
+    for (const preview of cardImages.values()) {
+      preview.visible = true;
+      previewQueue.set(preview.image, preview);
+    }
+    loadPreviews();
+    return;
+  }
+  previewObserver = new IntersectionObserver(entries => {
+    if (generation !== previewGeneration) return;
+    for (const {target, isIntersecting} of entries) {
+      const preview = cardImages.get(target);
+      preview.visible = isIntersecting;
+      if (isIntersecting) {
+        if (!preview.loaded && !preview.loading) previewQueue.set(preview.image, preview);
+      } else {
+        previewQueue.delete(preview.image);
+        clearPreview(preview.image);
+        preview.image.hidden = true;
+        preview.fallback.hidden = false;
+        preview.loaded = false;
       }
     }
-    const type=await mime(f,f.name);
-    if(!type)fail('无法识别 '+f.name+'，请选择照片、视频、拾光备份或旧版 ZIP/TXT。');
-    media.push(entry(f.slice(0,f.size,type),f.name,type,f.lastModified));
-  }
-  await insert(media);
+    loadPreviews();
+  }, {rootMargin: '75px'});
+  for (const media of cardImages.keys()) previewObserver.observe(media);
 }
-for(const id of ['archive','media','cam','rec']){
-  $(id).onchange=e=>{
-    const files=Array.from(e.target.files||[]);
-    e.target.value='';
-    if(files.length)startImport(files);
+
+async function saveThumbnail(id, thumbnail) {
+  await writeStores(['items', 'data'], transaction => {
+    const check = transaction.objectStore('items').get(id);
+    check.onsuccess = () => {
+      if (check.result) transaction.objectStore('data').put(thumbnail, thumbnailKey(id));
+    };
+  });
+}
+
+function makeThumbnail(source, width, height) {
+  const scale = Math.min(1, 480 / Math.max(width, height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
+  return new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+}
+
+function cacheVisiblePhoto(preview, generation, url) {
+  const {image, item} = preview;
+  const build = async () => {
+    if (busy || generation !== previewGeneration || previewUrls.get(image) !== url) return;
+    try {
+      const thumbnail = await makeThumbnail(image, image.naturalWidth, image.naturalHeight);
+      if (thumbnail) await saveThumbnail(item.id, thumbnail);
+    } catch {}
   };
+  if ('requestIdleCallback' in window) window.requestIdleCallback(build);
+  else setTimeout(build, 150);
 }
-$('restore').onclick=()=>$('importBox').showModal();
-$('leaveImport').onclick=()=>$('importBox').close();
-function startImport(files){
-  if($('importBox').open)$('importBox').close();
-  run(async()=>{
+
+function loadPreviews() {
+  if (busy) return;
+  for (const [image, preview] of previewQueue) {
+    if (previewsInFlight >= 2) break;
+    previewQueue.delete(image);
+    preview.loading = true;
+    previewsInFlight++;
+    const generation = previewGeneration;
+    const {item, fallback} = preview;
+    const isVideo = item.type.startsWith('video/');
+    (async () => {
+      const thumbnail = await readStored('data', thumbnailKey(item.id));
+      if (!thumbnail && isVideo) return;
+      if (generation !== previewGeneration || !preview.visible) return;
+      const blob = thumbnail || await readOriginal(item.id, item.type);
+      if (generation !== previewGeneration || !preview.visible) return;
+      const url = URL.createObjectURL(blob);
+      previewUrls.set(image, url);
+      image.onload = () => {
+        if (!isVideo) fallback.hidden = true;
+        if (!thumbnail && blob.size >= 64 * 1024) cacheVisiblePhoto(preview, generation, url);
+      };
+      image.onerror = () => {
+        clearPreview(image);
+        image.hidden = true;
+        fallback.hidden = false;
+      };
+      image.src = url;
+      image.hidden = false;
+    })().catch(() => {}).finally(() => {
+      preview.loading = false;
+      preview.loaded = preview.visible;
+      previewsInFlight--;
+      loadPreviews();
+    });
+  }
+}
+
+function changePage(step) {
+  pageIndex += step;
+  render();
+  $('tabs').scrollIntoView({block: 'start'});
+}
+
+$('prev').onclick = () => changePage(-1);
+$('next').onclick = () => changePage(1);
+$('tabs').onclick = event => {
+  const chosen = event.target.closest('button');
+  if (!chosen) return;
+  pageIndex = 0;
+  filter = chosen.dataset.filter || '';
+  for (const button of $('tabs').querySelectorAll('button')) button.setAttribute('aria-pressed', button === chosen);
+  render();
+};
+
+async function openViewer(item) {
+  const blob = await readOriginal(item.id, item.type);
+  const isVideo = item.type.startsWith('video/');
+  const element = document.createElement(isVideo ? 'video' : 'img');
+  selected = item;
+  viewerUrl = URL.createObjectURL(blob);
+  $('title').textContent = item.name;
+  $('viewMeta').textContent = displayDate(item.date) + ' · ' + formatSize(item.size);
+  $('viewError').hidden = true;
+  $('original').href = viewerUrl;
+  $('original').download = item.name;
+  element.onerror = () => { $('viewError').hidden = false; };
+  if (isVideo) {
+    element.controls = true;
+    element.playsInline = true;
+    element.preload = 'metadata';
+    element.addEventListener('loadeddata', async () => {
+      try {
+        const thumbnail = await makeThumbnail(element, element.videoWidth, element.videoHeight);
+        if (thumbnail) await saveThumbnail(item.id, thumbnail);
+      } catch {}
+    }, {once: true});
+  } else {
+    element.alt = item.name;
+  }
+  element.src = viewerUrl;
+  $('screen').replaceChildren(element);
+  $('viewer').showModal();
+}
+
+$('closeView').onclick = () => $('viewer').close();
+$('viewer').onclose = () => {
+  $('screen').replaceChildren();
+  $('original').removeAttribute('href');
+  if (viewerUrl) URL.revokeObjectURL(viewerUrl);
+  viewerUrl = null;
+};
+
+$('del').onclick = () => {
+  if (!confirm('从本机相册删除这项影像？')) return;
+  run(async () => {
+    const {id} = selected;
+    await writeStores(['items', 'data'], transaction => {
+      transaction.objectStore('items').delete(id);
+      transaction.objectStore('data').delete(id);
+      transaction.objectStore('data').delete(thumbnailKey(id));
+    });
+    $('viewer').close();
+    await refresh();
+    note('已删除这项影像。', 'success');
+  });
+};
+
+function createId() {
+  return Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+}
+
+function displayDate(date) {
+  return Math.abs(date) <= 8640000000000000 ? dateFormat.format(date) : '日期未知';
+}
+
+function entry(blob, name, type, date) {
+  const id = createId();
+  return {blob, meta: {id, name, type, size: blob.size, date: Number.isFinite(date) ? date : Date.now()}};
+}
+
+async function writeBatch(records, journal, convert = false) {
+  const values = [];
+  for (const {blob, meta} of records) {
+    let payload = blob;
+    if (convert) {
+      payload = [];
+      for (let offset = 0; offset < blob.size; offset += CHUNK_SIZE) {
+        payload.push(await blob.slice(offset, offset + CHUNK_SIZE).arrayBuffer());
+      }
+    }
+    values.push({meta, payload});
+  }
+  await writeStores(journal ? ['data'] : ['items', 'data'], transaction => {
+    const data = transaction.objectStore('data');
+    const items = journal ? null : transaction.objectStore('items');
+    for (const {meta, payload} of values) {
+      data.add(payload, meta.id);
+      if (journal) data.put(meta.id, [...journal, meta.id]);
+      else items.add(meta, meta.id);
+    }
+  });
+}
+
+async function saveBatch(records, journal) {
+  try {
+    await writeBatch(records, journal);
+  } catch (error) {
+    if (!['UnknownError', 'DataCloneError', 'DataError', 'NotReadableError'].includes(error.name)) throw error;
+    await writeBatch(records, journal, true);
+  }
+}
+
+async function showImported(count) {
+  pageIndex = 0;
+  filter = '';
+  for (const button of $('tabs').querySelectorAll('button')) button.setAttribute('aria-pressed', !button.dataset.filter);
+  await refresh();
+  progress(100);
+  note('已导入 ' + count + ' 项影像。', 'success');
+}
+
+async function insert(records) {
+  if (!records.length) fail('没有可导入的照片或视频。');
+  note('正在保存 ' + records.length + ' 项影像…');
+  if ($('progress').hidden) progress(0);
+  await saveBatch(records);
+  await showImported(records.length);
+}
+
+async function finishZip(journal, items) {
+  await writeStores(['data', 'items'], transaction => {
+    const data = transaction.objectStore('data');
+    const media = transaction.objectStore('items');
+    for (const meta of items) {
+      media.add(meta, meta.id);
+      data.delete([...journal, meta.id]);
+    }
+  });
+}
+
+function removeInterruptedZips(importId) {
+  const first = importId ? [PENDING_ZIP, importId] : [PENDING_ZIP];
+  const last = importId ? [PENDING_ZIP, importId, []] : [PENDING_ZIP, []];
+  const range = IDBKeyRange.bound(first, last);
+  return writeStores(['data'], transaction => {
+    const data = transaction.objectStore('data');
+    const request = data.openCursor(range);
+    request.onsuccess = () => {
+      const marker = request.result;
+      if (!marker) return;
+      data.delete(marker.value);
+      marker.delete();
+      marker.continue();
+    };
+  });
+}
+
+async function importZip(file) {
+  const operation = async () => {
+    note('正在读取 ZIP 目录…');
+    progress(0);
+    const descriptors = await readLegacyZip(file);
+    if (!descriptors.length) fail('ZIP 中没有可导入的照片或视频。');
+
+    const importId = createId();
+    const journal = [PENDING_ZIP, importId];
+    const totalBytes = descriptors.reduce((total, record) => total + record.size, 0) || 1;
+    const saved = [];
+    let verifiedBytes = 0;
+    let savedBytes = 0;
+    let lastUpdate = -Infinity;
+    let batch = [];
+    let batchBytes = 0;
+
+    function onBytes(bytes) {
+      verifiedBytes += bytes;
+      if (performance.now() - lastUpdate < 100) return;
+      lastUpdate = performance.now();
+      progress((verifiedBytes * 68 + savedBytes * 30) / totalBytes);
+      note('正在校验 ZIP · ' + formatSize(verifiedBytes) + ' / ' + formatSize(totalBytes));
+    }
+
+    async function flush() {
+      if (!batch.length) return;
+      note('正在保存第 ' + (saved.length + 1) + ' 至 ' + (saved.length + batch.length) + ' 项影像…');
+      // Give Safari a paint before a storage transaction serializes a batch.
+      await new Promise(resolve => setTimeout(resolve, 0));
+      await saveBatch(batch, journal);
+      for (const {meta} of batch) saved.push(meta);
+      savedBytes += batchBytes;
+      batch = [];
+      batchBytes = 0;
+      progress((verifiedBytes * 68 + savedBytes * 30) / totalBytes);
+    }
+
+    try {
+      for await (const record of zipRecords(file, descriptors, onBytes)) {
+        if (batchBytes + record.meta.size > 24 * 1024 * 1024 || batch.length >= 24) await flush();
+        batch.push(record);
+        batchBytes += record.meta.size;
+      }
+      await flush();
+      if (!saved.length) fail('ZIP 中没有可导入的照片或视频。');
+      note('正在完成导入 · ' + saved.length + ' 项影像');
+      progress(99);
+      await finishZip(journal, saved);
+    } catch (error) {
+      await removeInterruptedZips(importId).catch(() => {});
+      throw error;
+    }
+    await showImported(saved.length);
+  };
+
+  if (navigator.locks) {
+    return navigator.locks.request(IMPORT_LOCK, {ifAvailable: true}, lock => {
+      if (!lock) fail('另一个标签页正在导入 ZIP，请等它完成后再试。');
+      return operation();
+    });
+  }
+  return operation();
+}
+
+const backupSignature = 'FOLIO001';
+const manifestLimit = 16 * 1024 * 1024;
+
+async function importFiles(files) {
+  const records = [];
+  for (const file of files) {
+    if (!file.size) fail('文件为空 · ' + file.name);
+    if (!mediaType.test(file.type)) {
+      const signature = await file.slice(0, 8).text();
+      const isBackup = signature === backupSignature;
+      const isZip = signature.startsWith('PK');
+      const isText = /\.txt$/i.test(file.name);
+      if (isBackup || isZip || isText) {
+        if (files.length > 1) fail('一次请选择一份备份。照片和视频可以多选。');
+        if (isBackup) return askPassword(file);
+        if (isZip) return importZip(file);
+        return importLegacyText(file);
+      }
+    }
+    const type = await mime(file, file.name);
+    if (!type) fail('无法识别文件 · ' + file.name);
+    records.push(entry(file.slice(0, file.size, type), file.name, type, file.lastModified));
+  }
+  await insert(records);
+}
+
+function startImport(files) {
+  if (!files.length) return;
+  if ($('importBox').open) $('importBox').close();
+  run(async () => {
     note('正在打开本地馆藏…');
     await ready;
     await importFiles(files);
   });
 }
-$('dropZone').ondragover=e=>e.preventDefault();
-$('dropZone').ondrop=e=>{
-  e.preventDefault();
-  const files=Array.from(e.dataTransfer.files);
-  if(files.length)startImport(files);
+
+for (const id of ['archive', 'cam', 'rec']) {
+  $(id).onchange = event => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = '';
+    startImport(files);
+  };
+}
+
+$('restore').onclick = () => $('importBox').showModal();
+$('leaveImport').onclick = () => $('importBox').close();
+$('dropZone').ondragover = event => event.preventDefault();
+$('dropZone').ondrop = event => {
+  event.preventDefault();
+  startImport(Array.from(event.dataTransfer.files));
 };
-function ask(file,message){incoming=file;$('action').textContent=file?'解密并导入':'创建加密备份';$('hint').textContent=file?(message||'输入生成此备份时的密码。'):'至少 10 个字符。请妥善保存密码，遗失后无法恢复。';$('again').hidden=!!file;$('repeat').required=!file;$('pw').minLength=file?1:10;$('pw').autocomplete=file?'current-password':'new-password';$('form').reset();$('box').showModal()}
-$('backup').onclick=()=>ask(null);$('cancel').onclick=()=>$('box').close();$('form').onsubmit=e=>{e.preventDefault();let p=$('pw').value,f=incoming;if(!f&&p!==$('repeat').value){$('repeat').setCustomValidity('两次输入的密码不同');$('repeat').reportValidity();return}$('box').close();$('form').reset();run(async()=>{if(!f)return pack(p);try{await unpack(f,p)}catch(error){if(error.name!=='BackupAuthenticationError')throw error;ask(f,error.message)}})};$('pw').oninput=$('repeat').oninput=()=>$('repeat').setCustomValidity('');$('box').onclose=()=>{$('repeat').setCustomValidity('');$('form').reset()};
-const magic=enc.encode('FOLIO001'),rand=n=>crypto.getRandomValues(new Uint8Array(n));
-function num(n){let a=new Uint8Array(4);new DataView(a.buffer).setUint32(0,n);return a}
-async function key(p,salt){if(!crypto.subtle)fail('当前打开方式不支持 Web Crypto，请用 Safari 的 localhost 安全上下文打开。');let k=await crypto.subtle.importKey('raw',enc.encode(p),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
-function params(head,i){if(i>=2**32)fail('超出备份容量');return {name:'AES-GCM',iv:new Uint8Array([...head.slice(24),...num(i)]),additionalData:head}}
-async function pack(p){note('正在加密…');const snapshot=await req(store('items').getAll());if(!snapshot.length)fail('本地相册为空');let head=new Uint8Array([...magic,...rand(16),...rand(8)]),k=await key(p,head.slice(8,24)),parts=[head],i=0;async function write(data){let ciphertext=await crypto.subtle.encrypt(params(head,i++),k,data);parts.push(num(ciphertext.byteLength),new Blob([ciphertext]))}
-let manifest=enc.encode(JSON.stringify(snapshot.map(({name,type,date,size})=>({name,type,date,size}))));if(manifest.length>16*1024*1024)fail('馆藏目录过大');await write(manifest);let total=snapshot.reduce((n,r)=>n+r.size,0),done=0;for(let r of snapshot){let b=await readOriginal(r.id,r.type);if(!b||b.size!==r.size)fail('原件读取失败');for(let pos=0;pos<b.size;pos+=chunk){let a=await b.slice(pos,pos+chunk).arrayBuffer();await write(a);done+=a.byteLength;meter(done,total)}}
-saveFile=new File(parts,'拾光-'+new Date().toISOString().slice(0,10)+'.folio.bin',{type:'application/octet-stream'});saveURL=URL.createObjectURL(saveFile);$('down').href=saveURL;$('down').download=saveFile.name;$('share').hidden=!navigator.canShare?.({files:[saveFile]});note('加密完成');$('savebox').showModal()}
-$('share').onclick=async()=>{try{await navigator.share({files:[saveFile]})}catch(e){if(e.name!=='AbortError')alert('当前系统无法分享此文件，请使用下载备份。')}};$('done').onclick=()=>$('savebox').close();$('savebox').onclose=()=>{URL.revokeObjectURL(saveURL);saveFile=null;$('down').removeAttribute('href')};
-async function unpack(f,p){let head=new Uint8Array(await f.slice(0,32).arrayBuffer()),k=await key(p,head.slice(8,24)),offset=32,i=0;
-async function read(limit,exact=false){if(offset+4>f.size)fail('备份不完整');let n=new DataView(await f.slice(offset,offset+4).arrayBuffer()).getUint32(0);offset+=4;if(n<16||n>limit+16||(exact&&n!==limit+16)||offset+n>f.size)fail('备份长度异常');let a=await f.slice(offset,offset+n).arrayBuffer();offset+=n;try{return await crypto.subtle.decrypt(params(head,i++),k,a)}catch{const error=Error('密码错误或备份已损坏。可重新输入密码。');error.name='BackupAuthenticationError';throw error}}note('正在验证并解密…');let list=JSON.parse(dec.decode(await read(16*1024*1024))),all=[];if(!Array.isArray(list))fail('目录无效');for(let r of list){if(typeof r.name!=='string'||!(/^(image|video)\/[a-z0-9.+-]+$/i.test(r.type))||!Number.isSafeInteger(r.size)||r.size<0||r.size>f.size||!Number.isFinite(r.date))fail('影像信息无效');let parts=[];for(let n=0;n<r.size;n+=chunk){parts.push(new Blob([await read(Math.min(r.size-n,chunk),true)]));meter(offset,f.size)}all.push(entry(new Blob(parts,{type:r.type}),r.name,r.type,r.date))}if(offset!==f.size)fail('备份末尾异常');await insert(all)}
-async function mime(blob,name){if(/^(image|video)\/[a-z0-9.+-]+$/i.test(blob.type))return blob.type;let ext=name.toLowerCase().split('.').pop(),types={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',avif:'image/avif',heic:'image/heic',heif:'image/heif',webp:'image/webp',mov:'video/quicktime',mp4:'video/mp4',m4v:'video/mp4',webm:'video/webm'};if(types[ext])return types[ext];let b=new Uint8Array(await blob.slice(0,16).arrayBuffer()),s=String.fromCharCode(...b);if(s.startsWith('\x1aE\xdf\xa3'))return 'video/webm';if(s.slice(4,8)==='ftyp')return 'video/mp4';if(b[0]===255&&b[1]===216)return 'image/jpeg';if(s.slice(1,4)==='PNG')return 'image/png';if(s.slice(8,12)==='WEBP')return 'image/webp';return ''}
-const crcTable=Uint32Array.from({length:256},(_,i)=>{for(let k=0;k<8;k++)i=i&1?0xedb88320^(i>>>1):i>>>1;return i});
-async function legacyZip(f){let tail=new DataView(await f.slice(Math.max(0,f.size-65557)).arrayBuffer()),end=tail.byteLength-22;while(end>=0&&tail.getUint32(end,true)!==0x06054b50)end--;if(end<0)fail('ZIP 目录损坏');let count=tail.getUint16(end+10,true),pos=tail.getUint32(end+16,true),all=[];async function view(p,n){if(p+n>f.size)fail('ZIP 数据不完整');return new DataView(await f.slice(p,p+n).arrayBuffer())}
-for(let i=0;i<count;i++){let d=await view(pos,46),u=k=>d.getUint16(k,true),n=k=>d.getUint32(k,true);if(n(0)!==0x02014b50)fail('ZIP 目录无效');let path=await f.slice(pos+46,pos+46+u(28)).text();pos+=46+u(28)+u(30)+u(32);if(/(^|\/)__MACOSX\/|\/$|(^|\/)manifest\.json$/i.test(path))continue;let local=await view(n(42),30);if(local.getUint32(0,true)!==0x04034b50||u(8)&1)fail('ZIP 条目损坏或已加密');let start=n(42)+30+local.getUint16(26,true)+local.getUint16(28,true),blob=f.slice(start,start+n(20));if(u(10)===8)blob=await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();else if(u(10)!==0)fail('未知的 ZIP 压缩方式');if(blob.size!==n(24))fail('ZIP 条目长度错误');let crc=0xffffffff;for(let p=0;p<blob.size;p+=chunk){let bytes=new Uint8Array(await blob.slice(p,p+chunk).arrayBuffer());for(let j=0;j<bytes.length;j++)crc=crcTable[(crc^bytes[j])&255]^(crc>>>8)}if(((crc^0xffffffff)>>>0)!==n(16))fail('ZIP 内容校验失败');let name=path.split('/').pop(),type=await mime(blob,name),date=u(14),time=u(12);if(type)all.push(entry(blob.slice(0,blob.size,type),name,type,new Date(1980+(date>>9),((date>>5)&15)-1,date&31,time>>11,(time>>5)&63,(time&31)*2).getTime()));meter(i+1,count)}await insert(all)}
-async function legacyTxt(f){let list=(await f.text()).split('|||__VIDEO_SEPARATOR__|||').map(s=>s.trim()).filter(Boolean),all=[];for(let s of list){let base64=s.replace(/^data:[^,]*,/,'').replace(/\s/g,'');let pieces=[];for(let pos=0;pos<base64.length;pos+=1048576){const part=base64.slice(pos,pos+1048576);if(Uint8Array.fromBase64)pieces.push(Uint8Array.fromBase64(part));else{let raw=atob(part),bytes=new Uint8Array(raw.length);for(let n=0;n<raw.length;n++)bytes[n]=raw.charCodeAt(n);pieces.push(bytes)}}let blob=new Blob(pieces),type=await mime(blob,'')||'video/webm';all.push(entry(blob.slice(0,blob.size,type),'旧版影像_'+(all.length+1)+'.'+type.split('/')[1],type))}await insert(all)}
-window.addEventListener('pageshow',e=>{if(e.persisted&&db&&!busy)run(refresh)});
-$('backup').disabled=true;
-const ready=init().catch(()=>{
-  $('count').textContent='本地馆藏暂时无法打开';
-  fail('无法使用本地数据库。请用 Safari 打开相册网页，或从本机 localhost 打开 HTML。');
+
+function askPassword(file, message) {
+  incoming = file;
+  $('form').reset();
+  $('repeat').setCustomValidity('');
+  $('action').textContent = file ? '解密并导入' : '创建加密备份';
+  $('hint').textContent = file
+    ? (message || '输入生成这份备份时使用的密码。')
+    : '使用至少 10 个字符。请保存好密码，遗失后无法恢复。';
+  $('again').hidden = !!file;
+  $('repeat').required = !file;
+  $('pw').minLength = file ? 1 : 10;
+  $('pw').autocomplete = file ? 'current-password' : 'new-password';
+  $('box').showModal();
+}
+
+$('backup').onclick = () => askPassword(null);
+$('cancel').onclick = () => {
+  incoming = null;
+  $('box').close();
+};
+$('box').addEventListener('cancel', () => { incoming = null; });
+$('pw').oninput = $('repeat').oninput = () => $('repeat').setCustomValidity('');
+
+$('form').onsubmit = event => {
+  event.preventDefault();
+  const file = incoming;
+  const password = $('pw').value;
+  if (!file && password !== $('repeat').value) {
+    $('repeat').setCustomValidity('两次输入的密码不同。');
+    $('repeat').reportValidity();
+    return;
+  }
+  incoming = null;
+  $('box').close();
+  $('form').reset();
+  run(async () => {
+    if (!file) return pack(password);
+    try {
+      await unpack(file, password);
+    } catch (error) {
+      if (error.name !== 'BackupAuthenticationError') throw error;
+      note('');
+      askPassword(file, error.message);
+    }
+  });
+};
+
+function uint32(value) {
+  const bytes = new Uint8Array(4);
+  new DataView(bytes.buffer).setUint32(0, value);
+  return bytes;
+}
+
+async function deriveKey(password, salt) {
+  if (!crypto.subtle) fail('当前页面无法使用加密功能。请通过 HTTPS 或本机 localhost 打开相册。');
+  const secret = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt},
+    secret, {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']);
+}
+
+function cipherParameters(header, index) {
+  if (index >= 2 ** 32) fail('这份备份超出容量上限。');
+  return {name: 'AES-GCM', iv: new Uint8Array([...header.slice(24), ...uint32(index)]), additionalData: header};
+}
+
+async function pack(password) {
+  note('正在准备加密备份…');
+  progress(0);
+  const snapshot = await listItems();
+  if (!snapshot.length) fail('相册里还没有影像。');
+  const header = new Uint8Array([...encoder.encode(backupSignature), ...crypto.getRandomValues(new Uint8Array(24))]);
+  const key = await deriveKey(password, header.slice(8, 24));
+  const parts = [header];
+  let index = 0;
+
+  async function append(data) {
+    const encrypted = await crypto.subtle.encrypt(cipherParameters(header, index++), key, data);
+    parts.push(uint32(encrypted.byteLength), new Blob([encrypted]));
+  }
+
+  const catalog = encoder.encode(JSON.stringify(snapshot.map(({name, type, date, size}) => ({name, type, date, size}))));
+  if (catalog.length > manifestLimit) fail('相册目录过大，无法创建备份。');
+  await append(catalog);
+  const total = snapshot.reduce((sum, item) => sum + item.size, 0) || 1;
+  let encrypted = 0;
+  note('正在加密 ' + snapshot.length + ' 项影像…');
+  for (const item of snapshot) {
+    const blob = await readOriginal(item.id, item.type);
+    if (blob.size !== item.size) fail('原件长度异常 · ' + item.name);
+    for (let offset = 0; offset < blob.size; offset += CHUNK_SIZE) {
+      const bytes = await blob.slice(offset, offset + CHUNK_SIZE).arrayBuffer();
+      await append(bytes);
+      encrypted += bytes.byteLength;
+      progress(encrypted / total * 99);
+    }
+  }
+
+  const date = new Date().toISOString().slice(0, 10);
+  backupFile = new File(parts, '拾光-' + date + '.folio.bin', {type: 'application/octet-stream'});
+  backupUrl = URL.createObjectURL(backupFile);
+  $('down').href = backupUrl;
+  $('down').download = backupFile.name;
+  $('share').hidden = !navigator.canShare?.({files: [backupFile]});
+  progress(100);
+  note('加密备份已生成。', 'success');
+  $('savebox').showModal();
+}
+
+$('share').onclick = async () => {
+  try {
+    await navigator.share({files: [backupFile]});
+  } catch (error) {
+    if (error.name !== 'AbortError') alert('此设备无法分享该文件，请点「下载备份」。');
+  }
+};
+$('done').onclick = () => $('savebox').close();
+$('savebox').onclose = () => {
+  if (backupUrl) URL.revokeObjectURL(backupUrl);
+  backupFile = null;
+  backupUrl = null;
+  $('down').removeAttribute('href');
+};
+
+async function unpack(file, password) {
+  note('正在验证备份密码…');
+  progress(0);
+  const header = new Uint8Array(await file.slice(0, 32).arrayBuffer());
+  if (header.length !== 32) fail('备份文件不完整。');
+  const key = await deriveKey(password, header.slice(8, 24));
+  let offset = 32;
+  let index = 0;
+
+  async function read(expected, exact = false) {
+    if (offset + 4 > file.size) fail('备份文件不完整。');
+    const length = new DataView(await file.slice(offset, offset + 4).arrayBuffer()).getUint32(0);
+    offset += 4;
+    if (length < 16 || length > expected + 16 || (exact && length !== expected + 16) || offset + length > file.size) {
+      fail('备份长度异常，文件可能不完整。');
+    }
+    const encrypted = await file.slice(offset, offset + length).arrayBuffer();
+    offset += length;
+    try {
+      return await crypto.subtle.decrypt(cipherParameters(header, index++), key, encrypted);
+    } catch {
+      const error = Error('密码有误，或备份文件已损坏。可以重新输入密码。');
+      error.name = 'BackupAuthenticationError';
+      throw error;
+    }
+  }
+
+  const catalog = JSON.parse(decoder.decode(await read(manifestLimit)));
+  if (!Array.isArray(catalog)) fail('备份目录无效。');
+  const records = [];
+  note('正在解密 ' + catalog.length + ' 项影像…');
+  for (const item of catalog) {
+    if (!item || typeof item.name !== 'string' || !mediaType.test(item.type) ||
+        !Number.isSafeInteger(item.size) || item.size < 0 || item.size > file.size || !Number.isFinite(item.date)) {
+      fail('备份中的影像信息无效。');
+    }
+    const parts = [];
+    for (let count = 0; count < item.size; count += CHUNK_SIZE) {
+      parts.push(new Blob([await read(Math.min(item.size - count, CHUNK_SIZE), true)]));
+      progress(offset / file.size * 90);
+    }
+    records.push(entry(new Blob(parts, {type: item.type}), item.name, item.type, item.date));
+  }
+  if (offset !== file.size) fail('备份末尾异常。');
+  await insert(records);
+}
+
+const mediaTypes = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif',
+  avif: 'image/avif', heic: 'image/heic', heif: 'image/heif', webp: 'image/webp',
+  mov: 'video/quicktime', mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm',
+  tif: 'image/tiff', tiff: 'image/tiff', bmp: 'image/bmp', mkv: 'video/x-matroska',
+};
+
+async function mime(blob, name) {
+  if (mediaType.test(blob.type)) return blob.type;
+  const extension = name.toLowerCase().split('.').pop();
+  if (Object.hasOwn(mediaTypes, extension)) return mediaTypes[extension];
+  const bytes = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+  const signature = String.fromCharCode(...bytes);
+  if (signature.startsWith('\x1aE\xdf\xa3')) return 'video/webm';
+  if (signature.slice(4, 8) === 'ftyp') return 'video/mp4';
+  if (bytes[0] === 255 && bytes[1] === 216) return 'image/jpeg';
+  if (signature.slice(1, 4) === 'PNG') return 'image/png';
+  if (signature.slice(8, 12) === 'WEBP') return 'image/webp';
+  return '';
+}
+
+async function importLegacyText(file) {
+  note('正在读取旧版文本备份…');
+  const entries = (await file.text()).split('|||__VIDEO_SEPARATOR__|||').map(text => text.trim()).filter(Boolean);
+  const records = [];
+  for (const text of entries) {
+    const base64 = text.replace(/^data:[^,]*,/, '').replace(/\s/g, '');
+    let parts = [];
+    for (let offset = 0; offset < base64.length; offset += 1048576) {
+      const part = base64.slice(offset, offset + 1048576);
+      if (Uint8Array.fromBase64) {
+        parts.push(Uint8Array.fromBase64(part));
+      } else {
+        const raw = atob(part);
+        const bytes = new Uint8Array(raw.length);
+        for (let index = 0; index < raw.length; index++) bytes[index] = raw.charCodeAt(index);
+        parts.push(bytes);
+      }
+    }
+    const blob = new Blob(parts);
+    const type = await mime(blob, '') || 'video/webm';
+    records.push(entry(blob.slice(0, blob.size, type), '旧版影像_' + (records.length + 1) + '.' + type.split('/')[1], type));
+    progress(records.length / entries.length * 85);
+  }
+  await insert(records);
+}
+
+const zipCrcTable = Uint32Array.from({length: 256}, (_, byte) => {
+  for (let bit = 0; bit < 8; bit++) {
+    byte = byte & 1 ? 0xedb88320 ^ (byte >>> 1) : byte >>> 1;
+  }
+  return byte;
 });
-ready.catch(error=>note(error.message));
-</script></html>
+
+function updateZipCrc(crc, bytes) {
+  for (let offset = 0; offset < bytes.length; offset++) {
+    crc = zipCrcTable[(crc ^ bytes[offset]) & 255] ^ (crc >>> 8);
+  }
+  return crc;
+}
+
+async function readLegacyZip(file) {
+  const footerStart = Math.max(0, file.size - 65557);
+  const footer = new DataView(await file.slice(footerStart).arrayBuffer());
+  let end = footer.byteLength - 22;
+  for (; end >= 0; end--) {
+    if (footer.getUint32(end, true) === 0x06054b50 &&
+        end + 22 + footer.getUint16(end + 20, true) === footer.byteLength) break;
+  }
+  if (end < 0) fail('找不到 ZIP 文件目录，文件可能不完整。');
+
+  const count = footer.getUint16(end + 10, true);
+  const directorySize = footer.getUint32(end + 12, true);
+  const directoryOffset = footer.getUint32(end + 16, true);
+  if (footer.getUint16(end + 4, true) || footer.getUint16(end + 6, true) ||
+      footer.getUint16(end + 8, true) !== count) fail('请先合并分卷 ZIP 再导入。');
+  if (directorySize === 0xffffffff || directoryOffset === 0xffffffff) {
+    fail('此 ZIP 使用 ZIP64。请先在“文件”中解压，再导入照片或视频。');
+  }
+  if (directorySize < count * 46 || directoryOffset + directorySize > footerStart + end) {
+    fail('ZIP 文件目录不完整。');
+  }
+  if (directorySize > 64 * 1024 * 1024) fail('ZIP 文件目录太大，请解压后分批导入。');
+
+  const directory = await file.slice(directoryOffset, directoryOffset + directorySize).arrayBuffer();
+  const view = new DataView(directory);
+  const names = new TextDecoder();
+  const descriptors = [];
+  let offset = 0;
+  for (let index = 0; index < count; index++) {
+    if (offset + 46 > view.byteLength || view.getUint32(offset, true) !== 0x02014b50) {
+      fail('ZIP 文件目录损坏。');
+    }
+    const flags = view.getUint16(offset + 8, true);
+    const method = view.getUint16(offset + 10, true);
+    const time = view.getUint16(offset + 12, true);
+    const day = view.getUint16(offset + 14, true);
+    const crc = view.getUint32(offset + 16, true);
+    const compressedSize = view.getUint32(offset + 20, true);
+    const size = view.getUint32(offset + 24, true);
+    const nameLength = view.getUint16(offset + 28, true);
+    const extraLength = view.getUint16(offset + 30, true);
+    const commentLength = view.getUint16(offset + 32, true);
+    const disk = view.getUint16(offset + 34, true);
+    const localOffset = view.getUint32(offset + 42, true);
+    const nameOffset = offset + 46;
+    offset = nameOffset + nameLength + extraLength + commentLength;
+    if (offset > view.byteLength) fail('ZIP 文件目录不完整。');
+
+    const path = names.decode(new Uint8Array(directory, nameOffset, nameLength));
+    if (!path || /(^|\/)__MACOSX\/|\/$|(^|\/)(manifest\.json|\.DS_Store)$/i.test(path)) continue;
+
+    if (disk) fail('请先合并分卷 ZIP 再导入。');
+    if (flags & 1) fail('此 ZIP 有自己的密码。请先解压，再导入照片或视频。');
+    if (method !== 0 && method !== 8) fail('此 ZIP 的压缩方式不受支持，请解压后再导入。');
+    if (localOffset + 30 + compressedSize > directoryOffset || (method === 0 && size !== compressedSize)) {
+      fail('ZIP 文件的条目长度无效。');
+    }
+    const date = day ? new Date(1980 + (day >> 9), ((day >> 5) & 15) - 1, day & 31,
+      time >> 11, (time >> 5) & 63, (time & 31) * 2).getTime() : undefined;
+    descriptors.push({name: path.split('/').pop(), method, size, compressedSize, crc, date, localOffset, directoryOffset});
+  }
+  return descriptors;
+}
+
+function zipDecompressionStream() {
+  try {
+    return new DecompressionStream('deflate-raw');
+  } catch {
+    fail('当前浏览器无法解压这种 ZIP。请先在“文件”中解压，再导入照片或视频。');
+  }
+}
+
+async function* zipRecords(file, descriptors, onBytes) {
+  for (const descriptor of descriptors) {
+    const {name, method, size, compressedSize, crc, date, localOffset, directoryOffset} = descriptor;
+    const header = new DataView(await file.slice(localOffset, localOffset + 30).arrayBuffer());
+    if (header.getUint32(0, true) !== 0x04034b50 || header.getUint16(8, true) !== method ||
+        header.getUint16(6, true) & 1) fail('ZIP 文件项损坏：' + name);
+    const start = localOffset + 30 + header.getUint16(26, true) + header.getUint16(28, true);
+    if (start + compressedSize > directoryOffset) fail('ZIP 文件项不完整：' + name);
+
+    let blob = file.slice(start, start + compressedSize);
+    let checksum = 0xffffffff;
+    if (method === 0) {
+      for (let offset = 0; offset < size; offset += CHUNK_SIZE) {
+        const bytes = new Uint8Array(await blob.slice(offset, offset + CHUNK_SIZE).arrayBuffer());
+        checksum = updateZipCrc(checksum, bytes);
+        onBytes(bytes.byteLength);
+      }
+    } else {
+      const reader = blob.stream().pipeThrough(zipDecompressionStream()).getReader();
+      const parts = [];
+      let decodedSize = 0;
+      try {
+        for (;;) {
+          const {done, value} = await reader.read().catch(() => fail('ZIP 解压失败：' + name));
+          if (done) break;
+          decodedSize += value.byteLength;
+          if (decodedSize > size) fail('ZIP 解压后的长度无效：' + name);
+          checksum = updateZipCrc(checksum, value);
+          parts.push(new Blob([value]));
+          onBytes(value.byteLength);
+        }
+      } finally {
+        await reader.cancel().catch(() => {});
+        reader.releaseLock();
+      }
+      if (decodedSize !== size) fail('ZIP 解压后的长度无效：' + name);
+      blob = new Blob(parts);
+    }
+    if (((checksum ^ 0xffffffff) >>> 0) !== crc) fail('ZIP 内容校验失败：' + name);
+    const type = await mime(blob, name);
+    if (type) yield entry(blob.slice(0, blob.size, type), name, type, date);
+  }
+}
+
+const ready = init().catch(() => {
+  $('count').textContent = '本地馆藏暂时无法打开';
+  fail('无法使用本地数据库。请在 Safari 中从原网页地址或本机 localhost 打开相册。');
+});
+ready.catch(error => note(error.message, 'error'));
+window.addEventListener('pageshow', event => {
+  if (event.persisted && db && !busy) refresh().catch(error => note(errorMessage(error), 'error'));
+});
+</script>
+</body>
+</html>
