@@ -1,8 +1,9 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'"><title>拾光 · 私人相册</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#faf9f6;color:#292e2a;font:16px/1.55 system-ui,-apple-system,"PingFang SC",sans-serif}header,main{max-width:1080px;margin:auto;padding:20px max(20px,env(safe-area-inset-left))}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #d6d8d1}.brand{font:italic bold 26px Georgia,serif}.brand i{color:#cc5935}header small{color:#536650}.hero{margin:20px 0 30px;padding:clamp(26px,5vw,60px);background:#e8ece2;position:relative;overflow:hidden;border-radius:22px}.hero:after{content:"";position:absolute;width:190px;height:225px;right:7%;top:26%;border:10px solid #f8f6e9;border-bottom-width:34px;transform:rotate(13deg);background:radial-gradient(circle at 70% 25%,#ffe4a6 0 11%,transparent 12%),linear-gradient(155deg,transparent 53%,#526c62 54% 66%,#344e45 67%),linear-gradient(35deg,#8f9d79 44%,#c4d6c8 45%);box-shadow:-16px 9px 0 #ced2bf;pointer-events:none}.hero>*{position:relative;z-index:1}h1{font:600 clamp(38px,6vw,66px)/1.2 Georgia,"Songti SC",serif;letter-spacing:-.04em;margin:0}p{color:#556054}.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}button,.btn{border:1px solid #d0d4c9;background:#fff;color:#2b392d;padding:10px 16px;border-radius:10px;cursor:pointer;font:inherit;min-height:44px}.picker{position:relative;display:inline-flex;align-items:center;overflow:hidden}.picker input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;font-size:16px}.picker:focus-within{outline:2px solid #304e42;outline-offset:3px}.picker:has(input:disabled){opacity:.5}button:disabled{opacity:.5;cursor:default}.primary{background:#304e42;color:white;border-color:#304e42}.toolbar{justify-content:space-between}.tabs{display:flex;gap:5px}.tabs button{border:0;background:transparent;padding:7px 12px}.tabs [aria-pressed=true]{background:#e6eadf;color:#244a38;font-weight:bold}h2{font-size:24px;margin-bottom:8px}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin:20px 0}.tile{padding:0;overflow:hidden;text-align:left;border-radius:12px;background:white}.tile :is(img,video){width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#e2e5dc}.tile span{display:block;padding:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}.empty{border:1px dashed #bcc5b8;text-align:center;padding:40px 14px;border-radius:15px}.empty b{font-size:20px}.empty p{margin-bottom:0}.foot{font-size:14px;margin:20px 0;color:#60685f}dialog{border:1px solid #ddd;border-radius:16px;width:min(440px,93vw);padding:22px;max-height:90dvh;overflow:auto}dialog::backdrop{background:#1a2521aa}dialog h2{margin-top:0}input[type=password]{width:100%;margin:6px 0 12px;padding:12px;font:inherit;border:1px solid #adb7a9;border-radius:8px}#viewer{width:min(900px,96vw)}#screen>*{width:100%;max-height:64dvh;object-fit:contain;background:#17201c}#title{overflow-wrap:anywhere}#msg{color:#853a25;white-space:pre-wrap}progress{width:100%;accent-color:#426950}body{padding-bottom:env(safe-area-inset-bottom)}[hidden]{display:none!important}@media(max-width:640px){.hero:after{width:78px;height:96px;right:6%;top:-16px;opacity:.8}.hero p{max-width:80%}.hero{padding:26px 18px}.hero .row{gap:6px}.hero .picker{padding:9px 12px}#grid{grid-template-columns:repeat(2,minmax(0,1fr))}main{padding-top:5px}}
-</style><noscript>请在支持 JavaScript 的浏览器中打开此相册。iOS 的“文件”预览可能无法运行相册。</noscript><header><span class="brand">Folio<i>.</i> 拾光</span><small>● 本地相册</small></header><main><section class="hero"><h1>私人影集</h1><p>在这台设备上，收藏你的照片与影片。</p><div class="row"><label class="btn picker primary" for="media">＋ 添加影像<input id="media" type="file" multiple accept="image/*,video/*"></label><label class="btn picker" for="cam">拍照<input id="cam" type="file" accept="image/*" capture="environment"></label><label class="btn picker" for="rec">录像<input id="rec" type="file" accept="video/*" capture="environment"></label></div></section><div class="row toolbar"><div><h2>我的馆藏</h2><small id="count">正在读取…</small></div><div class="row"><label class="btn picker" for="archive">导入备份<input id="archive" type="file"></label><button id="backup">加密导出</button></div></div><hr style="border:0;border-top:1px solid #dedfd8;margin:18px 0"><div class="tabs" id="tabs"><button aria-pressed="true">全部</button><button aria-pressed="false">照片</button><button aria-pressed="false">影片</button></div><p id="msg" role="status"></p><progress id="progress" hidden></progress><div id="grid"></div><section class="empty" id="empty"><b>影集还是空的</b><p>添加第一张照片，或从备份恢复馆藏。</p></section><p class="foot">馆藏保存在当前浏览器中。清理浏览器数据前，请先保存加密备份。</p></main>
+*{box-sizing:border-box}body{margin:0;background:#faf9f6;color:#292e2a;font:16px/1.55 system-ui,-apple-system,"PingFang SC",sans-serif}header,main{max-width:1080px;margin:auto;padding:20px max(20px,env(safe-area-inset-left))}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #d6d8d1}.brand{font:italic bold 26px Georgia,serif}.brand i{color:#cc5935}header small{color:#536650}.hero{margin:20px 0 30px;padding:clamp(26px,5vw,60px);background:#e8ece2;position:relative;overflow:hidden;border-radius:22px}.hero:after{content:"";position:absolute;width:190px;height:225px;right:7%;top:26%;border:10px solid #f8f6e9;border-bottom-width:34px;transform:rotate(13deg);background:radial-gradient(circle at 70% 25%,#ffe4a6 0 11%,transparent 12%),linear-gradient(155deg,transparent 53%,#526c62 54% 66%,#344e45 67%),linear-gradient(35deg,#8f9d79 44%,#c4d6c8 45%);box-shadow:-16px 9px 0 #ced2bf;pointer-events:none}.hero>*{position:relative;z-index:1}h1{font:600 clamp(38px,6vw,66px)/1.2 Georgia,"Songti SC",serif;letter-spacing:-.04em;margin:0}p{color:#556054}.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}button,.btn{border:1px solid #d0d4c9;background:#fff;color:#2b392d;padding:10px 16px;border-radius:10px;cursor:pointer;font:inherit;min-height:44px}.picker{position:relative;display:inline-flex;align-items:center;overflow:hidden}.picker input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;font-size:16px}.picker:focus-within{outline:2px solid #304e42;outline-offset:3px}.picker:has(input:disabled){opacity:.5}button:disabled{opacity:.5;cursor:default}.primary{background:#304e42;color:white;border-color:#304e42}.toolbar{justify-content:space-between}.tabs{display:flex;gap:5px}.tabs button{border:0;background:transparent;padding:7px 12px}.tabs [aria-pressed=true]{background:#e6eadf;color:#244a38;font-weight:bold}h2{font-size:24px;margin-bottom:8px}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin:20px 0}.tile{padding:0;overflow:hidden;text-align:left;border-radius:12px;background:white}.tile :is(img,video){width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#e2e5dc}.tile span{display:block;padding:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}.empty{border:1px dashed #bcc5b8;text-align:center;padding:40px 14px;border-radius:15px}.empty b{font-size:20px}.empty p{margin-bottom:0}.foot{font-size:14px;margin:20px 0;color:#60685f}dialog{border:1px solid #ddd;border-radius:16px;width:min(440px,93vw);padding:22px;max-height:90dvh;overflow:auto}dialog::backdrop{background:#1a2521aa}dialog h2{margin-top:0}input[type=password]{width:100%;margin:6px 0 12px;padding:12px;font:inherit;border:1px solid #adb7a9;border-radius:8px}#dropZone{display:block;padding:16px;background:#e8ece2;border:1px dashed #99a798;border-radius:10px}#archive{display:block;width:100%;margin-top:10px;font:inherit;min-height:44px}#viewer{width:min(900px,96vw)}#screen>*{width:100%;max-height:64dvh;object-fit:contain;background:#17201c}#title{overflow-wrap:anywhere}#msg{color:#853a25;white-space:pre-wrap}progress{width:100%;accent-color:#426950}body{padding-bottom:env(safe-area-inset-bottom)}[hidden]{display:none!important}@media(max-width:640px){.hero:after{width:78px;height:96px;right:6%;top:-16px;opacity:.8}.hero p{max-width:80%}.hero{padding:26px 18px}.hero .row{gap:6px}.hero .picker{padding:9px 12px}#grid{grid-template-columns:repeat(2,minmax(0,1fr))}main{padding-top:5px}}
+</style><noscript>请在支持 JavaScript 的浏览器中打开此相册。iOS 的“文件”预览可能无法运行相册。</noscript><header><span class="brand">Folio<i>.</i> 拾光</span><small>● 本地相册</small></header><main><section class="hero"><h1>私人影集</h1><p>在这台设备上，收藏你的照片与影片。</p><div class="row"><label class="btn picker primary" for="media">＋ 添加影像<input id="media" type="file" multiple accept="image/*,video/*"></label><label class="btn picker" for="cam">拍照<input id="cam" type="file" accept="image/*" capture="environment"></label><label class="btn picker" for="rec">录像<input id="rec" type="file" accept="video/*" capture="environment"></label></div></section><div class="row toolbar"><div><h2>我的馆藏</h2><small id="count">正在读取…</small></div><div class="row"><button id="restore">导入文件</button><button id="backup">加密导出</button></div></div><hr style="border:0;border-top:1px solid #dedfd8;margin:18px 0"><div class="tabs" id="tabs"><button aria-pressed="true">全部</button><button aria-pressed="false">照片</button><button aria-pressed="false">影片</button></div><p id="msg" role="status"></p><progress id="progress" hidden></progress><div id="grid"></div><nav id="pages" class="row" aria-label="馆藏分页" hidden><button id="prev">上一页</button><span id="pageNumber"></span><button id="next">下一页</button></nav><section class="empty" id="empty"><b>影集还是空的</b><p>添加第一张照片，或从备份恢复馆藏。</p></section><p class="foot">馆藏保存在当前浏览器中。清理浏览器数据前，请先保存加密备份。</p></main>
+<dialog id="importBox"><h2>导入文件</h2><p>选择加密备份、旧版 ZIP/TXT 或原始影像。</p><label id="dropZone" for="archive">选择或拖入文件<input id="archive" type="file" multiple></label><p class="foot">如果旧 .folio 文件呈灰色，请在“文件”中将后缀改为 .bin，再选择它。密码和备份内容不受影响。</p><button id="leaveImport">取消</button></dialog>
 <dialog id="box"><form id="form"><h2 id="action"></h2><p id="hint"></p><label>备份密码<input type="password" required id="pw"></label><label id="again">确认密码<input type="password" id="repeat" autocomplete="new-password"></label><div class="row"><button type="submit" class="primary">继续</button><button type="button" id="cancel">取消</button></div></form></dialog>
 <dialog id="savebox"><h2>备份已生成</h2><p>请保存到“文件”或外部存储。</p><div class="row"><button id="share" class="primary">分享或存储</button><a class="btn" id="down" download>下载备份</a><button id="done">完成</button></div></dialog>
 <dialog id="viewer"><h2 id="title"></h2><div id="screen"></div><p id="viewError" role="status" hidden>当前浏览器无法预览这种格式，原件仍可随相册备份导出。</p><div class="row"><button id="closeView">关闭</button><button id="del">删除影像</button></div></dialog>
@@ -18,6 +19,8 @@ async function run(fn){if(busy)return;busy=true;note('');document.querySelector(
 function store(name){return db.transaction(name).objectStore(name)}
 async function init(){let r=indexedDB.open('folio-local-v1',1);r.onupgradeneeded=()=>{for(let n of ['items','data'])r.result.createObjectStore(n)};db=await req(r);await refresh()}
 async function refresh(){rows=await req(store('items').getAll());rows.sort((a,b)=>b.date-a.date);render()}
+const pageSize=48;
+let pageIndex=0;
 function render(){epoch++;let current=epoch;observer?.disconnect();urls.forEach(u=>URL.revokeObjectURL(u));urls.clear();let grid=$('grid');grid.replaceChildren();$('count').textContent=rows.length+' 项影像 · '+(rows.reduce((n,r)=>n+r.size,0)/1048576).toFixed(1)+' MB';$('backup').disabled=!rows.length;
 observer=new IntersectionObserver(entries=>{
   for(let event of entries){
@@ -35,7 +38,7 @@ observer=new IntersectionObserver(entries=>{
     }
     if(el.dataset.url||el.dataset.loading)continue;
     el.dataset.loading='yes';
-    req(store('data').get(el.dataset.id)).then(blob=>{
+    readOriginal(el.dataset.id,el.dataset.type).then(blob=>{
       if(current!==epoch||!el.dataset.loading||el.dataset.url||!blob)return;
       const url=URL.createObjectURL(blob);
       urls.add(url);
@@ -45,13 +48,99 @@ observer=new IntersectionObserver(entries=>{
     }).catch(()=>{delete el.dataset.loading;note('读取预览失败')});
   }
 },{rootMargin:'240px'});
-let shown=rows.filter(r=>!filter||(filter===2)===r.type.startsWith('video/'));$('empty').hidden=!!shown.length;$('empty').firstElementChild.textContent=rows.length?'此分类暂无影像':'影集还是空的';for(let r of shown){let v=r.type.startsWith('video/'),b=document.createElement('button'),im=document.createElement(v?'video':'img'),s=document.createElement('span');b.className='tile';im.dataset.id=r.id;if(v){im.preload='metadata';im.muted=true;im.playsInline=true}else im.alt='';s.textContent=(v?'▶ ':'')+r.name;b.append(im,s);grid.append(b);observer.observe(im);b.onclick=()=>run(async()=>{let blob=await req(store('data').get(r.id));selected=r;let el=document.createElement(v?'video':'img');viewURL=URL.createObjectURL(blob);el.src=viewURL;if(v){el.controls=true;el.playsInline=true}$('viewError').hidden=true;el.onerror=()=>{$('viewError').hidden=false};$('screen').replaceChildren(el);$('title').textContent=r.name;$('viewer').showModal()})}}
-$('tabs').onclick=e=>{if(e.target.tagName!=='BUTTON')return;filter=[...$('tabs').children].indexOf(e.target);for(let b of $('tabs').children)b.setAttribute('aria-pressed',b===e.target);render()};
+let shown=rows.filter(r=>!filter||(filter===2)===r.type.startsWith('video/'));$('empty').hidden=!!shown.length;$('empty').firstElementChild.textContent=rows.length?'此分类暂无影像':'影集还是空的';const pageCount=Math.ceil(shown.length/pageSize);
+pageIndex=Math.min(pageIndex,Math.max(0,pageCount-1));
+$('pages').hidden=pageCount<2;
+$('pageNumber').textContent=(pageIndex+1)+' / '+pageCount;
+$('prev').disabled=pageIndex===0;
+$('next').disabled=pageIndex+1>=pageCount;
+for(let r of shown.slice(pageIndex*pageSize,(pageIndex+1)*pageSize)){let v=r.type.startsWith('video/'),b=document.createElement('button'),im=document.createElement(v?'video':'img'),s=document.createElement('span');b.className='tile';im.dataset.id=r.id;im.dataset.type=r.type;if(v){im.preload='metadata';im.muted=true;im.playsInline=true}else im.alt='';s.textContent=(v?'▶ ':'')+r.name;b.append(im,s);grid.append(b);observer.observe(im);b.onclick=()=>run(async()=>{let blob=await readOriginal(r.id,r.type);selected=r;let el=document.createElement(v?'video':'img');viewURL=URL.createObjectURL(blob);el.src=viewURL;if(v){el.controls=true;el.playsInline=true}$('viewError').hidden=true;el.onerror=()=>{$('viewError').hidden=false};$('screen').replaceChildren(el);$('title').textContent=r.name;$('viewer').showModal()})}}
+function changePage(step){pageIndex+=step;render();$('tabs').scrollIntoView({block:'start'})}
+$('prev').onclick=()=>changePage(-1);
+$('next').onclick=()=>changePage(1);
+$('tabs').onclick=e=>{if(e.target.tagName!=='BUTTON')return;pageIndex=0;filter=[...$('tabs').children].indexOf(e.target);for(let b of $('tabs').children)b.setAttribute('aria-pressed',b===e.target);render()};
 $('closeView').onclick=()=>$('viewer').close();$('viewer').onclose=()=>{$('screen').replaceChildren();URL.revokeObjectURL(viewURL)};
 $('del').onclick=()=>{if(confirm('从本机相册删除这项影像？'))run(async()=>{let t=db.transaction(['data','items'],'readwrite');for(let n of ['data','items'])t.objectStore(n).delete(selected.id);await finished(t);$('viewer').close();await refresh()})};
 function entry(blob,name,type,date){return {blob,meta:{id:Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),name,type,size:blob.size,date:Number.isFinite(date)?date:Date.now()}}}
-async function insert(all){if(!all.length)fail('没有可导入的影像');let t=db.transaction(['data','items'],'readwrite'),end=finished(t);try{for(let {blob,meta} of all){t.objectStore('data').add(blob,meta.id);t.objectStore('items').add(meta,meta.id)}}catch(e){t.abort();await end.catch(()=>{});throw e}await end;await refresh();note('已添加 '+all.length+' 项影像')}
-for(let id of ['media','cam','rec'])$(id).onchange=e=>{let files=[...e.target.files];e.target.value='';if(files.length)run(async()=>{let all=[];for(let f of files){let type=await mime(f,f.name);if(!type)fail('无法识别文件：'+f.name);all.push(entry(f.slice(0,f.size,type),f.name,type,f.lastModified))}await insert(all)})};
+async function readOriginal(id,type){
+  const data=await req(store('data').get(id));
+  if(!data)fail('本地原件读取失败，请刷新相册重试');
+  return data instanceof Blob ? data : new Blob(data,{type});
+}
+async function writeBatch(records){
+  const tx=db.transaction(['data','items'],'readwrite');
+  const done=finished(tx);
+  try{
+    for(const {blob,meta} of records){
+      tx.objectStore('data').add(blob,meta.id);
+      tx.objectStore('items').add(meta,meta.id);
+    }
+  }catch(error){
+    tx.abort();await done.catch(()=>{});throw error;
+  }
+  await done;
+}
+async function insert(all){
+  if(!all.length)fail('没有可导入的影像');
+  note('正在保存 '+all.length+' 项影像…');
+  try{await writeBatch(all)}catch(error){
+    if(!['UnknownError','DataCloneError','DataError'].includes(error.name))throw error;
+    const records=[];
+    for(const {blob,meta} of all){
+      const parts=[];
+      for(let pos=0;pos<blob.size;pos+=chunk)parts.push(await blob.slice(pos,pos+chunk).arrayBuffer());
+      records.push({blob:parts,meta});
+      meter(records.length,all.length);
+    }
+    await writeBatch(records);
+  }
+  pageIndex=0;await refresh();note('已添加 '+all.length+' 项影像');
+}
+async function importFiles(files){
+  if(!files.length)return;
+  const media=[];
+  for(const f of files){
+    note('正在读取 '+f.name+'…');
+    const isMedia=/^(image|video)\//i.test(f.type);
+    if(!isMedia){
+      const sig=await f.slice(0,8).text();
+      const folio=sig==='FOLIO001', zip=sig.startsWith('PK'), txt=/\.txt$/i.test(f.name);
+      if(folio||zip||txt){
+        if(files.length!==1)fail('请一次选择一个备份，照片和视频可以多选。');
+        if(folio)return ask(f);
+        if(zip)return legacyZip(f);
+        return legacyTxt(f);
+      }
+    }
+    const type=await mime(f,f.name);
+    if(!type)fail('无法识别 '+f.name+'，请选择照片、视频、拾光备份或旧版 ZIP/TXT。');
+    media.push(entry(f.slice(0,f.size,type),f.name,type,f.lastModified));
+  }
+  await insert(media);
+}
+for(const id of ['archive','media','cam','rec']){
+  $(id).onchange=e=>{
+    const files=Array.from(e.target.files||[]);
+    e.target.value='';
+    if(files.length)startImport(files);
+  };
+}
+$('restore').onclick=()=>$('importBox').showModal();
+$('leaveImport').onclick=()=>$('importBox').close();
+function startImport(files){
+  if($('importBox').open)$('importBox').close();
+  run(async()=>{
+    note('正在打开本地馆藏…');
+    await ready;
+    await importFiles(files);
+  });
+}
+$('dropZone').ondragover=e=>e.preventDefault();
+$('dropZone').ondrop=e=>{
+  e.preventDefault();
+  const files=Array.from(e.dataTransfer.files);
+  if(files.length)startImport(files);
+};
 function ask(file,message){incoming=file;$('action').textContent=file?'解密并导入':'创建加密备份';$('hint').textContent=file?(message||'输入生成此备份时的密码。'):'至少 10 个字符。请妥善保存密码，遗失后无法恢复。';$('again').hidden=!!file;$('repeat').required=!file;$('pw').minLength=file?1:10;$('pw').autocomplete=file?'current-password':'new-password';$('form').reset();$('box').showModal()}
 $('backup').onclick=()=>ask(null);$('cancel').onclick=()=>$('box').close();$('form').onsubmit=e=>{e.preventDefault();let p=$('pw').value,f=incoming;if(!f&&p!==$('repeat').value){$('repeat').setCustomValidity('两次输入的密码不同');$('repeat').reportValidity();return}$('box').close();$('form').reset();run(async()=>{if(!f)return pack(p);try{await unpack(f,p)}catch(error){if(error.name!=='BackupAuthenticationError')throw error;ask(f,error.message)}})};$('pw').oninput=$('repeat').oninput=()=>$('repeat').setCustomValidity('');$('box').onclose=()=>{$('repeat').setCustomValidity('');$('form').reset()};
 const magic=enc.encode('FOLIO001'),rand=n=>crypto.getRandomValues(new Uint8Array(n));
@@ -59,8 +148,8 @@ function num(n){let a=new Uint8Array(4);new DataView(a.buffer).setUint32(0,n);re
 async function key(p,salt){if(!crypto.subtle)fail('当前打开方式不支持 Web Crypto，请用 Safari 的 localhost 安全上下文打开。');let k=await crypto.subtle.importKey('raw',enc.encode(p),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
 function params(head,i){if(i>=2**32)fail('超出备份容量');return {name:'AES-GCM',iv:new Uint8Array([...head.slice(24),...num(i)]),additionalData:head}}
 async function pack(p){note('正在加密…');const snapshot=await req(store('items').getAll());if(!snapshot.length)fail('本地相册为空');let head=new Uint8Array([...magic,...rand(16),...rand(8)]),k=await key(p,head.slice(8,24)),parts=[head],i=0;async function write(data){let ciphertext=await crypto.subtle.encrypt(params(head,i++),k,data);parts.push(num(ciphertext.byteLength),new Blob([ciphertext]))}
-let manifest=enc.encode(JSON.stringify(snapshot.map(({name,type,date,size})=>({name,type,date,size}))));if(manifest.length>16*1024*1024)fail('馆藏目录过大');await write(manifest);let total=snapshot.reduce((n,r)=>n+r.size,0),done=0;for(let r of snapshot){let b=await req(store('data').get(r.id));if(!b||b.size!==r.size)fail('原件读取失败');for(let pos=0;pos<b.size;pos+=chunk){let a=await b.slice(pos,pos+chunk).arrayBuffer();await write(a);done+=a.byteLength;meter(done,total)}}
-saveFile=new File(parts,'拾光-'+new Date().toISOString().slice(0,10)+'.folio',{type:'application/octet-stream'});saveURL=URL.createObjectURL(saveFile);$('down').href=saveURL;$('down').download=saveFile.name;$('share').hidden=!navigator.canShare?.({files:[saveFile]});note('加密完成');$('savebox').showModal()}
+let manifest=enc.encode(JSON.stringify(snapshot.map(({name,type,date,size})=>({name,type,date,size}))));if(manifest.length>16*1024*1024)fail('馆藏目录过大');await write(manifest);let total=snapshot.reduce((n,r)=>n+r.size,0),done=0;for(let r of snapshot){let b=await readOriginal(r.id,r.type);if(!b||b.size!==r.size)fail('原件读取失败');for(let pos=0;pos<b.size;pos+=chunk){let a=await b.slice(pos,pos+chunk).arrayBuffer();await write(a);done+=a.byteLength;meter(done,total)}}
+saveFile=new File(parts,'拾光-'+new Date().toISOString().slice(0,10)+'.folio.bin',{type:'application/octet-stream'});saveURL=URL.createObjectURL(saveFile);$('down').href=saveURL;$('down').download=saveFile.name;$('share').hidden=!navigator.canShare?.({files:[saveFile]});note('加密完成');$('savebox').showModal()}
 $('share').onclick=async()=>{try{await navigator.share({files:[saveFile]})}catch(e){if(e.name!=='AbortError')alert('当前系统无法分享此文件，请使用下载备份。')}};$('done').onclick=()=>$('savebox').close();$('savebox').onclose=()=>{URL.revokeObjectURL(saveURL);saveFile=null;$('down').removeAttribute('href')};
 async function unpack(f,p){let head=new Uint8Array(await f.slice(0,32).arrayBuffer()),k=await key(p,head.slice(8,24)),offset=32,i=0;
 async function read(limit,exact=false){if(offset+4>f.size)fail('备份不完整');let n=new DataView(await f.slice(offset,offset+4).arrayBuffer()).getUint32(0);offset+=4;if(n<16||n>limit+16||(exact&&n!==limit+16)||offset+n>f.size)fail('备份长度异常');let a=await f.slice(offset,offset+n).arrayBuffer();offset+=n;try{return await crypto.subtle.decrypt(params(head,i++),k,a)}catch{const error=Error('密码错误或备份已损坏。可重新输入密码。');error.name='BackupAuthenticationError';throw error}}note('正在验证并解密…');let list=JSON.parse(dec.decode(await read(16*1024*1024))),all=[];if(!Array.isArray(list))fail('目录无效');for(let r of list){if(typeof r.name!=='string'||!(/^(image|video)\/[a-z0-9.+-]+$/i.test(r.type))||!Number.isSafeInteger(r.size)||r.size<0||r.size>f.size||!Number.isFinite(r.date))fail('影像信息无效');let parts=[];for(let n=0;n<r.size;n+=chunk){parts.push(new Blob([await read(Math.min(r.size-n,chunk),true)]));meter(offset,f.size)}all.push(entry(new Blob(parts,{type:r.type}),r.name,r.type,r.date))}if(offset!==f.size)fail('备份末尾异常');await insert(all)}
@@ -68,8 +157,12 @@ async function mime(blob,name){if(/^(image|video)\/[a-z0-9.+-]+$/i.test(blob.typ
 const crcTable=Uint32Array.from({length:256},(_,i)=>{for(let k=0;k<8;k++)i=i&1?0xedb88320^(i>>>1):i>>>1;return i});
 async function legacyZip(f){let tail=new DataView(await f.slice(Math.max(0,f.size-65557)).arrayBuffer()),end=tail.byteLength-22;while(end>=0&&tail.getUint32(end,true)!==0x06054b50)end--;if(end<0)fail('ZIP 目录损坏');let count=tail.getUint16(end+10,true),pos=tail.getUint32(end+16,true),all=[];async function view(p,n){if(p+n>f.size)fail('ZIP 数据不完整');return new DataView(await f.slice(p,p+n).arrayBuffer())}
 for(let i=0;i<count;i++){let d=await view(pos,46),u=k=>d.getUint16(k,true),n=k=>d.getUint32(k,true);if(n(0)!==0x02014b50)fail('ZIP 目录无效');let path=await f.slice(pos+46,pos+46+u(28)).text();pos+=46+u(28)+u(30)+u(32);if(/(^|\/)__MACOSX\/|\/$|(^|\/)manifest\.json$/i.test(path))continue;let local=await view(n(42),30);if(local.getUint32(0,true)!==0x04034b50||u(8)&1)fail('ZIP 条目损坏或已加密');let start=n(42)+30+local.getUint16(26,true)+local.getUint16(28,true),blob=f.slice(start,start+n(20));if(u(10)===8)blob=await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();else if(u(10)!==0)fail('未知的 ZIP 压缩方式');if(blob.size!==n(24))fail('ZIP 条目长度错误');let crc=0xffffffff;for(let p=0;p<blob.size;p+=chunk){let bytes=new Uint8Array(await blob.slice(p,p+chunk).arrayBuffer());for(let j=0;j<bytes.length;j++)crc=crcTable[(crc^bytes[j])&255]^(crc>>>8)}if(((crc^0xffffffff)>>>0)!==n(16))fail('ZIP 内容校验失败');let name=path.split('/').pop(),type=await mime(blob,name),date=u(14),time=u(12);if(type)all.push(entry(blob.slice(0,blob.size,type),name,type,new Date(1980+(date>>9),((date>>5)&15)-1,date&31,time>>11,(time>>5)&63,(time&31)*2).getTime()));meter(i+1,count)}await insert(all)}
-async function legacyTxt(f){let list=(await f.text()).split('|||__VIDEO_SEPARATOR__|||').map(s=>s.trim()).filter(Boolean),all=[];for(let s of list){let raw=atob(s.replace(/^data:[^,]*,/,'').replace(/\s/g,'')),blob=new Blob([Uint8Array.from(raw,c=>c.charCodeAt(0))]),type=await mime(blob,'')||'video/webm';all.push(entry(blob.slice(0,blob.size,type),'旧版影像_'+(all.length+1)+'.'+type.split('/')[1],type))}await insert(all)}
-$('archive').onchange=e=>{let f=e.target.files[0];e.target.value='';if(f)run(async()=>{let sig=await f.slice(0,8).text();if(sig==='FOLIO001')ask(f);else if(sig.startsWith('PK'))await legacyZip(f);else if(/\.txt$/i.test(f.name))await legacyTxt(f);else fail('请选择拾光备份、旧版 ZIP 或 TXT 文件')})};
+async function legacyTxt(f){let list=(await f.text()).split('|||__VIDEO_SEPARATOR__|||').map(s=>s.trim()).filter(Boolean),all=[];for(let s of list){let base64=s.replace(/^data:[^,]*,/,'').replace(/\s/g,'');let pieces=[];for(let pos=0;pos<base64.length;pos+=1048576){const part=base64.slice(pos,pos+1048576);if(Uint8Array.fromBase64)pieces.push(Uint8Array.fromBase64(part));else{let raw=atob(part),bytes=new Uint8Array(raw.length);for(let n=0;n<raw.length;n++)bytes[n]=raw.charCodeAt(n);pieces.push(bytes)}}let blob=new Blob(pieces),type=await mime(blob,'')||'video/webm';all.push(entry(blob.slice(0,blob.size,type),'旧版影像_'+(all.length+1)+'.'+type.split('/')[1],type))}await insert(all)}
 window.addEventListener('pageshow',e=>{if(e.persisted&&db&&!busy)run(refresh)});
-run(async()=>{try{await init()}catch{document.querySelectorAll('main button, main input[type=file]').forEach(b=>b.disabled=true);fail('当前打开方式无法使用本地数据库。请在浏览器中通过本机 localhost 打开本页。')}});
+$('backup').disabled=true;
+const ready=init().catch(()=>{
+  $('count').textContent='本地馆藏暂时无法打开';
+  fail('无法使用本地数据库。请用 Safari 打开相册网页，或从本机 localhost 打开 HTML。');
+});
+ready.catch(error=>note(error.message));
 </script></html>
