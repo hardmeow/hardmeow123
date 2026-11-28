@@ -266,6 +266,24 @@ dialog {
   color: var(--ink);
   box-shadow: 0 14px 46px #101e172c;
 }
+#logDialog { width: min(92vw, 720px); }
+#logOutput {
+  display: block;
+  width: 100%;
+  min-height: 180px;
+  height: 42vh;
+  max-height: 440px;
+  resize: vertical;
+  padding: 12px;
+  font: .875rem/1.55 ui-monospace, monospace;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+}
+#logFeedback { min-height: 1.3em; margin: 10px 0 0; }
+.masthead-actions { display: flex; align-items: center; gap: 12px; }
+#openLog { padding-inline: 10px; font-size: .9rem; }
 dialog::backdrop { background: #142b21a6; }
 dialog h2 { margin: 0 0 8px; font-size: 1.35rem; line-height: 1.3; overflow-wrap: anywhere; }
 dialog p { margin: 0 0 16px; color: var(--muted); }
@@ -330,7 +348,10 @@ input[type="password"] {
 <header class="masthead">
   <div class="wrap">
     <div class="brand"><span class="brand-mark" aria-hidden="true"></span>拾光</div>
-    <span class="version" aria-label="版本 1.0.0">v1.0.0</span>
+    <div class="masthead-actions">
+      <button class="subtle" id="openLog" type="button">诊断日志</button>
+      <span class="version" id="appVersion" aria-label="版本 1.0.1">v1.0.1</span>
+    </div>
   </div>
 </header>
 <main class="wrap layout">
@@ -400,6 +421,18 @@ input[type="password"] {
   <p id="viewError" class="error" role="status" hidden>此浏览器无法预览这个格式。原件可以随相册备份导出。</p>
   <div class="row"><button type="button" id="closeView">关闭</button><a class="btn" id="original" download>下载原件</a><button type="button" id="del">删除影像</button></div>
 </dialog>
+<dialog id="logDialog" aria-labelledby="logTitle">
+  <h2 id="logTitle">诊断日志</h2>
+  <p>仅保存在当前浏览器。日志记录操作、文件大小、耗时和错误代码，省略密码、原始文件名和媒体内容。</p>
+  <textarea id="logOutput" aria-label="诊断日志内容" readonly spellcheck="false"></textarea>
+  <p id="logFeedback" role="status"></p>
+  <div class="row">
+    <button class="primary" id="logCopy" type="button">复制日志</button>
+    <button id="logDownload" type="button">下载日志</button>
+    <button id="logClear" type="button">清空日志</button>
+    <button id="logClose" type="button">关闭</button>
+  </div>
+</dialog>
 <script>
 'use strict';
 
@@ -430,8 +463,154 @@ let previewsInFlight = 0;
 const previewQueue = new Map();
 const previewUrls = new Map();
 
-function fail(message) {
-  throw new Error(message);
+const diagnosticKey = 'folio-diagnostics-v1';
+const diagnosticLimit = 500;
+const diagnosticSession = Math.random().toString(36).slice(2);
+const knownErrorNames = new Set([
+  'AbortError', 'ConstraintError', 'DataCloneError', 'DataError', 'InvalidStateError',
+  'InvalidCharacterError', 'NotAllowedError', 'NotFoundError', 'NotReadableError', 'NotSupportedError', 'OperationError',
+  'QuotaExceededError', 'SecurityError', 'SyntaxError', 'TransactionInactiveError',
+  'TypeError', 'UnknownError', 'VersionError',
+]);
+
+let diagnosticHistory = [];
+let diagnosticPending = [];
+let diagnosticClearedAt = 0;
+let diagnosticSequence = 0;
+let diagnosticTimer = 0;
+let diagnosticPersistent = true;
+
+function diagnosticError(error) {
+  const name = knownErrorNames.has(error?.name) ? error.name : 'Error';
+  return {code: error?.diagnosticCode || name, entry: error?.diagnosticEntry};
+}
+
+// Callers supply fixed event and error codes, counts, sizes, and timings only.
+function recordDiagnostic(event, details = {}, level = 'INFO') {
+  const values = Object.fromEntries(Object.entries(details).filter(([, value]) => value !== undefined));
+  diagnosticPending.push({
+    id: diagnosticSession + '-' + ++diagnosticSequence,
+    time: Date.now(), version: $('appVersion').textContent,
+    level, event, details: values,
+  });
+  if (!diagnosticTimer) {
+    diagnosticTimer = setTimeout(() => {
+      flushDiagnostics();
+      if ($('logDialog').open && document.activeElement !== $('logOutput')) updateLogOutput();
+    }, 650);
+  }
+}
+
+function flushDiagnostics() {
+  clearTimeout(diagnosticTimer);
+  diagnosticTimer = 0;
+
+  let stored;
+  try {
+    stored = JSON.parse(localStorage.getItem(diagnosticKey));
+  } catch {}
+  const storedEntries = Array.isArray(stored?.entries) ? stored.entries : [];
+  diagnosticClearedAt = Math.max(diagnosticClearedAt, stored?.clearedAt || 0);
+  const merged = new Map();
+  for (const entry of [...storedEntries, ...diagnosticHistory, ...diagnosticPending]) {
+    if (entry?.id && Number.isFinite(entry.time) && entry.time > diagnosticClearedAt && entry.details) {
+      merged.set(entry.id, entry);
+    }
+  }
+  diagnosticHistory = [...merged.values()].sort((first, second) => first.time - second.time).slice(-diagnosticLimit);
+  if (diagnosticPending.length || !diagnosticPersistent) persistDiagnostics();
+  diagnosticPending = [];
+}
+
+function persistDiagnostics() {
+  try {
+    localStorage.setItem(diagnosticKey, JSON.stringify({entries: diagnosticHistory, clearedAt: diagnosticClearedAt}));
+    diagnosticPersistent = true;
+  } catch {
+    diagnosticPersistent = false;
+  }
+}
+
+function updateLogOutput() {
+  const box = $('logOutput');
+  const scrollTop = box.scrollTop;
+  const output = [
+    '拾光诊断日志 · ' + $('appVersion').textContent,
+    '浏览器 ' + navigator.userAgent,
+    '本地数据库 ' + Boolean(window.indexedDB) + ' · 加密 ' + Boolean(window.crypto?.subtle) +
+      ' · 文件分享 ' + Boolean(navigator.share) + ' · Web Locks ' + Boolean(navigator.locks),
+    '日志时间使用 UTC · ' + (diagnosticPersistent ? '最多保留最近 ' + diagnosticLimit + ' 条' : '仅保存在此页面会话'),
+    '',
+  ];
+  for (const {time, version, level, event, details} of diagnosticHistory) {
+    const fields = Object.keys(details).length ? ' ' + JSON.stringify(details) : '';
+    output.push('[' + new Date(time).toISOString() + '] ' + level + ' ' + event + ' ' + version + fields);
+  }
+  if (!diagnosticHistory.length) output.push('暂无日志。');
+  box.value = output.join('\n');
+  box.scrollTop = scrollTop;
+  return box.value;
+}
+
+$('openLog').onclick = () => {
+  flushDiagnostics();
+  updateLogOutput();
+  $('logFeedback').textContent = '';
+  $('logDialog').showModal();
+};
+$('logClose').onclick = () => $('logDialog').close();
+
+$('logCopy').onclick = async () => {
+  flushDiagnostics();
+  const report = updateLogOutput();
+  try {
+    await navigator.clipboard.writeText(report);
+    $('logFeedback').textContent = '已复制日志。';
+  } catch {
+    const output = $('logOutput');
+    output.focus();
+    output.select();
+    $('logFeedback').textContent = '已选中日志，可用系统菜单复制，或点「下载日志」。';
+  }
+};
+
+$('logDownload').onclick = () => {
+  flushDiagnostics();
+  const url = URL.createObjectURL(new Blob([updateLogOutput()], {type: 'text/plain;charset=utf-8'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = '拾光诊断-' + new Date().toISOString().slice(0, 10) + '.txt';
+  $('logDialog').append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  $('logFeedback').textContent = '已开始下载日志。';
+};
+
+$('logClear').onclick = () => {
+  if (!confirm('清空此浏览器中的诊断日志？')) return;
+  flushDiagnostics();
+  diagnosticClearedAt = Date.now();
+  diagnosticHistory = [];
+  persistDiagnostics();
+  updateLogOutput();
+  $('logFeedback').textContent = '已清空日志。';
+};
+
+window.addEventListener('pagehide', flushDiagnostics);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushDiagnostics();
+});
+window.addEventListener('error', event => recordDiagnostic('PAGE_ERROR', diagnosticError(event.error), 'ERROR'));
+window.addEventListener('unhandledrejection', event => {
+  recordDiagnostic('UNHANDLED_REJECTION', diagnosticError(event.reason), 'ERROR');
+});
+
+function fail(message, code, entry) {
+  const error = new Error(message);
+  error.diagnosticCode = code;
+  error.diagnosticEntry = entry;
+  throw error;
 }
 
 function note(message, status = '') {
@@ -457,17 +636,21 @@ function errorMessage(error) {
   return error.message || '操作未完成，请重试。';
 }
 
-async function run(operation) {
+async function run(operation, action) {
   if (busy) return;
   busy = true;
+  const started = performance.now();
+  recordDiagnostic('OPERATION_STARTED', {operation});
   $('grid').setAttribute('aria-busy', 'true');
   for (const id of ['restore', 'cam', 'rec', 'backup', 'del']) $(id).disabled = true;
   note('');
   try {
-    await operation();
+    await action();
   } catch (error) {
+    recordDiagnostic('OPERATION_FAILED', {operation, ...diagnosticError(error)}, 'ERROR');
     note(errorMessage(error), 'error');
   } finally {
+    recordDiagnostic('OPERATION_ENDED', {operation, durationMs: Math.round(performance.now() - started)});
     busy = false;
     $('grid').setAttribute('aria-busy', 'false');
     for (const id of ['restore', 'cam', 'rec', 'del']) $(id).disabled = false;
@@ -515,17 +698,23 @@ function listItems() {
 }
 
 async function init() {
+  const started = performance.now();
+  recordDiagnostic('DATABASE_OPENING');
   const request = indexedDB.open('folio-local-v1', 1);
+  request.onblocked = () => recordDiagnostic('DATABASE_BLOCKED', {}, 'WARN');
   request.onupgradeneeded = () => {
     request.result.createObjectStore('items');
     request.result.createObjectStore('data');
   };
   db = await requestResult(request);
   await refresh();
+  recordDiagnostic('DATABASE_READY', {items: rows.length, durationMs: Math.round(performance.now() - started)});
   if (navigator.locks) {
-    navigator.locks.request(IMPORT_LOCK, {ifAvailable: true}, lock => {
-      if (lock) return removeInterruptedZips();
-    }).catch(() => {});
+    navigator.locks.request(IMPORT_LOCK, {ifAvailable: true}, async lock => {
+      if (!lock) return;
+      const count = await removeInterruptedZips();
+      if (count) recordDiagnostic('ZIP_INTERRUPTED_CLEANUP', {count}, 'WARN');
+    }).catch(error => recordDiagnostic('ZIP_CLEANUP_FAILED', diagnosticError(error), 'ERROR'));
   }
 }
 
@@ -581,7 +770,7 @@ function render() {
 
     button.className = 'tile';
     button.type = 'button';
-    button.onclick = () => run(() => openViewer(item));
+    button.onclick = () => run('OPEN_MEDIA', () => openViewer(item));
     media.className = 'tile-media';
     image.alt = '';
     image.decoding = 'async';
@@ -726,7 +915,10 @@ async function openViewer(item) {
   $('viewError').hidden = true;
   $('original').href = viewerUrl;
   $('original').download = item.name;
-  element.onerror = () => { $('viewError').hidden = false; };
+  element.onerror = () => {
+    $('viewError').hidden = false;
+    recordDiagnostic('MEDIA_PREVIEW_FAILED', {video: isVideo, mediaError: element.error?.code}, 'WARN');
+  };
   if (isVideo) {
     element.controls = true;
     element.playsInline = true;
@@ -755,7 +947,7 @@ $('viewer').onclose = () => {
 
 $('del').onclick = () => {
   if (!confirm('从本机相册删除这项影像？')) return;
-  run(async () => {
+  run('DELETE_MEDIA', async () => {
     const {id} = selected;
     await writeStores(['items', 'data'], transaction => {
       transaction.objectStore('items').delete(id);
@@ -809,6 +1001,7 @@ async function saveBatch(records, journal) {
     await writeBatch(records, journal);
   } catch (error) {
     if (!['UnknownError', 'DataCloneError', 'DataError', 'NotReadableError'].includes(error.name)) throw error;
+    recordDiagnostic('STORAGE_RETRY_ARRAYBUFFER', {count: records.length, ...diagnosticError(error)}, 'WARN');
     await writeBatch(records, journal, true);
   }
 }
@@ -826,7 +1019,10 @@ async function insert(records) {
   if (!records.length) fail('没有可导入的照片或视频。');
   note('正在保存 ' + records.length + ' 项影像…');
   if ($('progress').hidden) progress(0);
+  const started = performance.now();
+  recordDiagnostic('MEDIA_SAVING', {count: records.length, bytes: records.reduce((sum, record) => sum + record.meta.size, 0)});
   await saveBatch(records);
+  recordDiagnostic('MEDIA_SAVED', {count: records.length, durationMs: Math.round(performance.now() - started)});
   await showImported(records.length);
 }
 
@@ -841,11 +1037,12 @@ async function finishZip(journal, items) {
   });
 }
 
-function removeInterruptedZips(importId) {
+async function removeInterruptedZips(importId) {
   const first = importId ? [PENDING_ZIP, importId] : [PENDING_ZIP];
   const last = importId ? [PENDING_ZIP, importId, []] : [PENDING_ZIP, []];
   const range = IDBKeyRange.bound(first, last);
-  return writeStores(['data'], transaction => {
+  let removed = 0;
+  await writeStores(['data'], transaction => {
     const data = transaction.objectStore('data');
     const request = data.openCursor(range);
     request.onsuccess = () => {
@@ -853,23 +1050,32 @@ function removeInterruptedZips(importId) {
       if (!marker) return;
       data.delete(marker.value);
       marker.delete();
+      removed++;
       marker.continue();
     };
   });
+  return removed;
 }
 
 async function importZip(file) {
   const operation = async () => {
     note('正在读取 ZIP 目录…');
     progress(0);
+    recordDiagnostic('ZIP_DIRECTORY_READING', {bytes: file.size});
+    const directoryStarted = performance.now();
     const descriptors = await readLegacyZip(file);
-    if (!descriptors.length) fail('ZIP 中没有可导入的照片或视频。');
+    recordDiagnostic('ZIP_DIRECTORY_READY', {
+      entries: descriptors.length, deflated: descriptors.filter(item => item.method === 8).length,
+      durationMs: Math.round(performance.now() - directoryStarted),
+    });
+    if (!descriptors.length) fail('ZIP 中没有可导入的照片或视频。', 'ZIP_NO_MEDIA');
 
     const importId = createId();
     const journal = [PENDING_ZIP, importId];
     const totalBytes = descriptors.reduce((total, record) => total + record.size, 0) || 1;
     const saved = [];
     let verifiedBytes = 0;
+    let nextCheckpoint = 0;
     let savedBytes = 0;
     let lastUpdate = -Infinity;
     let batch = [];
@@ -877,6 +1083,11 @@ async function importZip(file) {
 
     function onBytes(bytes) {
       verifiedBytes += bytes;
+      const percent = Math.floor(verifiedBytes * 100 / totalBytes);
+      if (percent >= nextCheckpoint) {
+        recordDiagnostic('ZIP_VERIFY_PROGRESS', {percent, verifiedBytes, totalBytes});
+        nextCheckpoint = percent + 10;
+      }
       if (performance.now() - lastUpdate < 100) return;
       lastUpdate = performance.now();
       progress((verifiedBytes * 68 + savedBytes * 30) / totalBytes);
@@ -888,7 +1099,11 @@ async function importZip(file) {
       note('正在保存第 ' + (saved.length + 1) + ' 至 ' + (saved.length + batch.length) + ' 项影像…');
       // Give Safari a paint before a storage transaction serializes a batch.
       await new Promise(resolve => setTimeout(resolve, 0));
+      const started = performance.now();
+      const details = {first: saved.length + 1, count: batch.length, bytes: batchBytes};
+      recordDiagnostic('ZIP_BATCH_SAVING', details);
       await saveBatch(batch, journal);
+      recordDiagnostic('ZIP_BATCH_SAVED', {...details, durationMs: Math.round(performance.now() - started)});
       for (const {meta} of batch) saved.push(meta);
       savedBytes += batchBytes;
       batch = [];
@@ -903,12 +1118,21 @@ async function importZip(file) {
         batchBytes += record.meta.size;
       }
       await flush();
-      if (!saved.length) fail('ZIP 中没有可导入的照片或视频。');
+      if (!saved.length) fail('ZIP 中没有可导入的照片或视频。', 'ZIP_NO_MEDIA');
       note('正在完成导入 · ' + saved.length + ' 项影像');
       progress(99);
+      const started = performance.now();
+      recordDiagnostic('ZIP_COMMIT_STARTED', {count: saved.length, bytes: savedBytes});
       await finishZip(journal, saved);
+      recordDiagnostic('ZIP_COMMIT_DONE', {count: saved.length, durationMs: Math.round(performance.now() - started)});
     } catch (error) {
-      await removeInterruptedZips(importId).catch(() => {});
+      recordDiagnostic('ZIP_ROLLBACK_STARTED', {staged: saved.length, ...diagnosticError(error)}, 'WARN');
+      try {
+        const count = await removeInterruptedZips(importId);
+        recordDiagnostic('ZIP_ROLLBACK_DONE', {count});
+      } catch (rollbackError) {
+        recordDiagnostic('ZIP_ROLLBACK_FAILED', diagnosticError(rollbackError), 'ERROR');
+      }
       throw error;
     }
     await showImported(saved.length);
@@ -916,7 +1140,7 @@ async function importZip(file) {
 
   if (navigator.locks) {
     return navigator.locks.request(IMPORT_LOCK, {ifAvailable: true}, lock => {
-      if (!lock) fail('另一个标签页正在导入 ZIP，请等它完成后再试。');
+      if (!lock) fail('另一个标签页正在导入 ZIP，请等它完成后再试。', 'ZIP_IMPORT_BUSY');
       return operation();
     });
   }
@@ -929,30 +1153,34 @@ const manifestLimit = 16 * 1024 * 1024;
 async function importFiles(files) {
   const records = [];
   for (const file of files) {
-    if (!file.size) fail('文件为空 · ' + file.name);
+    if (!file.size) fail('文件为空 · ' + file.name, 'FILE_EMPTY');
     if (!mediaType.test(file.type)) {
       const signature = await file.slice(0, 8).text();
       const isBackup = signature === backupSignature;
       const isZip = signature.startsWith('PK');
       const isText = /\.txt$/i.test(file.name);
       if (isBackup || isZip || isText) {
-        if (files.length > 1) fail('一次请选择一份备份。照片和视频可以多选。');
-        if (isBackup) return askPassword(file);
+        if (files.length > 1) fail('一次请选择一份备份。照片和视频可以多选。', 'MIXED_ARCHIVE_SELECTION');
+        if (isBackup) {
+          recordDiagnostic('BACKUP_PASSWORD_REQUESTED', {bytes: file.size});
+          return askPassword(file);
+        }
         if (isZip) return importZip(file);
         return importLegacyText(file);
       }
     }
     const type = await mime(file, file.name);
-    if (!type) fail('无法识别文件 · ' + file.name);
+    if (!type) fail('无法识别文件 · ' + file.name, 'MEDIA_FORMAT_UNKNOWN');
     records.push(entry(file.slice(0, file.size, type), file.name, type, file.lastModified));
   }
   await insert(records);
 }
 
-function startImport(files) {
+function startImport(files, source) {
   if (!files.length) return;
   if ($('importBox').open) $('importBox').close();
-  run(async () => {
+  run('IMPORT', async () => {
+    recordDiagnostic('IMPORT_FILES_SELECTED', {source, count: files.length, bytes: files.reduce((sum, file) => sum + file.size, 0)});
     note('正在打开本地馆藏…');
     await ready;
     await importFiles(files);
@@ -963,16 +1191,21 @@ for (const id of ['archive', 'cam', 'rec']) {
   $(id).onchange = event => {
     const files = Array.from(event.target.files || []);
     event.target.value = '';
-    startImport(files);
+    startImport(files, id === 'cam' ? 'CAMERA_PHOTO' : id === 'rec' ? 'CAMERA_VIDEO' : 'PICKER');
   };
 }
 
-$('restore').onclick = () => $('importBox').showModal();
+$('restore').onclick = () => {
+  recordDiagnostic('IMPORT_DIALOG_OPENED');
+  $('importBox').showModal();
+};
+$('archive').addEventListener('click', () => recordDiagnostic('FILE_PICKER_REQUESTED'));
+$('archive').addEventListener('cancel', () => recordDiagnostic('FILE_PICKER_CANCELED'));
 $('leaveImport').onclick = () => $('importBox').close();
 $('dropZone').ondragover = event => event.preventDefault();
 $('dropZone').ondrop = event => {
   event.preventDefault();
-  startImport(Array.from(event.dataTransfer.files));
+  startImport(Array.from(event.dataTransfer.files), 'DROP');
 };
 
 function askPassword(file, message) {
@@ -1010,12 +1243,13 @@ $('form').onsubmit = event => {
   incoming = null;
   $('box').close();
   $('form').reset();
-  run(async () => {
+  run(file ? 'RESTORE_ENCRYPTED_BACKUP' : 'CREATE_ENCRYPTED_BACKUP', async () => {
     if (!file) return pack(password);
     try {
       await unpack(file, password);
     } catch (error) {
       if (error.name !== 'BackupAuthenticationError') throw error;
+      recordDiagnostic('BACKUP_AUTH_FAILED', {block: error.diagnosticEntry}, 'WARN');
       note('');
       askPassword(file, error.message);
     }
@@ -1029,7 +1263,7 @@ function uint32(value) {
 }
 
 async function deriveKey(password, salt) {
-  if (!crypto.subtle) fail('当前页面无法使用加密功能。请通过 HTTPS 或本机 localhost 打开相册。');
+  if (!crypto.subtle) fail('当前页面无法使用加密功能。请通过 HTTPS 或本机 localhost 打开相册。', 'CRYPTO_UNAVAILABLE');
   const secret = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey({name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt},
     secret, {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']);
@@ -1060,6 +1294,7 @@ async function pack(password) {
   await append(catalog);
   const total = snapshot.reduce((sum, item) => sum + item.size, 0) || 1;
   let encrypted = 0;
+  recordDiagnostic('BACKUP_ENCRYPTING', {count: snapshot.length, bytes: total});
   note('正在加密 ' + snapshot.length + ' 项影像…');
   for (const item of snapshot) {
     const blob = await readOriginal(item.id, item.type);
@@ -1079,6 +1314,7 @@ async function pack(password) {
   $('down').download = backupFile.name;
   $('share').hidden = !navigator.canShare?.({files: [backupFile]});
   progress(100);
+  recordDiagnostic('BACKUP_CREATED', {count: snapshot.length, bytes: backupFile.size});
   note('加密备份已生成。', 'success');
   $('savebox').showModal();
 }
@@ -1086,10 +1322,13 @@ async function pack(password) {
 $('share').onclick = async () => {
   try {
     await navigator.share({files: [backupFile]});
+    recordDiagnostic('BACKUP_SHARED');
   } catch (error) {
+    recordDiagnostic('BACKUP_SHARE_ENDED', diagnosticError(error), error.name === 'AbortError' ? 'INFO' : 'WARN');
     if (error.name !== 'AbortError') alert('此设备无法分享该文件，请点「下载备份」。');
   }
 };
+$('down').onclick = () => recordDiagnostic('BACKUP_DOWNLOAD_REQUESTED', {bytes: backupFile?.size});
 $('done').onclick = () => $('savebox').close();
 $('savebox').onclose = () => {
   if (backupUrl) URL.revokeObjectURL(backupUrl);
@@ -1099,20 +1338,21 @@ $('savebox').onclose = () => {
 };
 
 async function unpack(file, password) {
+  recordDiagnostic('BACKUP_DECRYPT_STARTED', {bytes: file.size});
   note('正在验证备份密码…');
   progress(0);
   const header = new Uint8Array(await file.slice(0, 32).arrayBuffer());
-  if (header.length !== 32) fail('备份文件不完整。');
+  if (header.length !== 32) fail('备份文件不完整。', 'BACKUP_TRUNCATED');
   const key = await deriveKey(password, header.slice(8, 24));
   let offset = 32;
   let index = 0;
 
   async function read(expected, exact = false) {
-    if (offset + 4 > file.size) fail('备份文件不完整。');
+    if (offset + 4 > file.size) fail('备份文件不完整。', 'BACKUP_TRUNCATED');
     const length = new DataView(await file.slice(offset, offset + 4).arrayBuffer()).getUint32(0);
     offset += 4;
     if (length < 16 || length > expected + 16 || (exact && length !== expected + 16) || offset + length > file.size) {
-      fail('备份长度异常，文件可能不完整。');
+      fail('备份长度异常，文件可能不完整。', 'BACKUP_INVALID_LENGTH');
     }
     const encrypted = await file.slice(offset, offset + length).arrayBuffer();
     offset += length;
@@ -1121,18 +1361,19 @@ async function unpack(file, password) {
     } catch {
       const error = Error('密码有误，或备份文件已损坏。可以重新输入密码。');
       error.name = 'BackupAuthenticationError';
+      error.diagnosticEntry = index;
       throw error;
     }
   }
 
   const catalog = JSON.parse(decoder.decode(await read(manifestLimit)));
-  if (!Array.isArray(catalog)) fail('备份目录无效。');
+  if (!Array.isArray(catalog)) fail('备份目录无效。', 'BACKUP_CATALOG_INVALID');
   const records = [];
   note('正在解密 ' + catalog.length + ' 项影像…');
   for (const item of catalog) {
     if (!item || typeof item.name !== 'string' || !mediaType.test(item.type) ||
         !Number.isSafeInteger(item.size) || item.size < 0 || item.size > file.size || !Number.isFinite(item.date)) {
-      fail('备份中的影像信息无效。');
+      fail('备份中的影像信息无效。', 'BACKUP_MEDIA_INVALID');
     }
     const parts = [];
     for (let count = 0; count < item.size; count += CHUNK_SIZE) {
@@ -1141,7 +1382,8 @@ async function unpack(file, password) {
     }
     records.push(entry(new Blob(parts, {type: item.type}), item.name, item.type, item.date));
   }
-  if (offset !== file.size) fail('备份末尾异常。');
+  if (offset !== file.size) fail('备份末尾异常。', 'BACKUP_TRAILING_DATA');
+  recordDiagnostic('BACKUP_DECRYPT_DONE', {count: records.length});
   await insert(records);
 }
 
@@ -1167,6 +1409,7 @@ async function mime(blob, name) {
 }
 
 async function importLegacyText(file) {
+  recordDiagnostic('LEGACY_TEXT_READING', {bytes: file.size});
   note('正在读取旧版文本备份…');
   const entries = (await file.text()).split('|||__VIDEO_SEPARATOR__|||').map(text => text.trim()).filter(Boolean);
   const records = [];
@@ -1214,20 +1457,20 @@ async function readLegacyZip(file) {
     if (footer.getUint32(end, true) === 0x06054b50 &&
         end + 22 + footer.getUint16(end + 20, true) === footer.byteLength) break;
   }
-  if (end < 0) fail('找不到 ZIP 文件目录，文件可能不完整。');
+  if (end < 0) fail('找不到 ZIP 文件目录，文件可能不完整。', 'ZIP_DIRECTORY_MISSING');
 
   const count = footer.getUint16(end + 10, true);
   const directorySize = footer.getUint32(end + 12, true);
   const directoryOffset = footer.getUint32(end + 16, true);
   if (footer.getUint16(end + 4, true) || footer.getUint16(end + 6, true) ||
-      footer.getUint16(end + 8, true) !== count) fail('请先合并分卷 ZIP 再导入。');
+      footer.getUint16(end + 8, true) !== count) fail('请先合并分卷 ZIP 再导入。', 'ZIP_SPLIT_ARCHIVE');
   if (directorySize === 0xffffffff || directoryOffset === 0xffffffff) {
-    fail('此 ZIP 使用 ZIP64。请先在“文件”中解压，再导入照片或视频。');
+    fail('此 ZIP 使用 ZIP64。请先在“文件”中解压，再导入照片或视频。', 'ZIP64_UNSUPPORTED');
   }
   if (directorySize < count * 46 || directoryOffset + directorySize > footerStart + end) {
-    fail('ZIP 文件目录不完整。');
+    fail('ZIP 文件目录不完整。', 'ZIP_DIRECTORY_TRUNCATED');
   }
-  if (directorySize > 64 * 1024 * 1024) fail('ZIP 文件目录太大，请解压后分批导入。');
+  if (directorySize > 64 * 1024 * 1024) fail('ZIP 文件目录太大，请解压后分批导入。', 'ZIP_DIRECTORY_TOO_LARGE');
 
   const directory = await file.slice(directoryOffset, directoryOffset + directorySize).arrayBuffer();
   const view = new DataView(directory);
@@ -1236,7 +1479,7 @@ async function readLegacyZip(file) {
   let offset = 0;
   for (let index = 0; index < count; index++) {
     if (offset + 46 > view.byteLength || view.getUint32(offset, true) !== 0x02014b50) {
-      fail('ZIP 文件目录损坏。');
+      fail('ZIP 文件目录损坏。', 'ZIP_DIRECTORY_INVALID');
     }
     const flags = view.getUint16(offset + 8, true);
     const method = view.getUint16(offset + 10, true);
@@ -1252,16 +1495,16 @@ async function readLegacyZip(file) {
     const localOffset = view.getUint32(offset + 42, true);
     const nameOffset = offset + 46;
     offset = nameOffset + nameLength + extraLength + commentLength;
-    if (offset > view.byteLength) fail('ZIP 文件目录不完整。');
+    if (offset > view.byteLength) fail('ZIP 文件目录不完整。', 'ZIP_DIRECTORY_TRUNCATED');
 
     const path = names.decode(new Uint8Array(directory, nameOffset, nameLength));
     if (!path || /(^|\/)__MACOSX\/|\/$|(^|\/)(manifest\.json|\.DS_Store)$/i.test(path)) continue;
 
-    if (disk) fail('请先合并分卷 ZIP 再导入。');
-    if (flags & 1) fail('此 ZIP 有自己的密码。请先解压，再导入照片或视频。');
-    if (method !== 0 && method !== 8) fail('此 ZIP 的压缩方式不受支持，请解压后再导入。');
+    if (disk) fail('请先合并分卷 ZIP 再导入。', 'ZIP_SPLIT_ARCHIVE');
+    if (flags & 1) fail('此 ZIP 有自己的密码。请先解压，再导入照片或视频。', 'ZIP_ENCRYPTED');
+    if (method !== 0 && method !== 8) fail('此 ZIP 的压缩方式不受支持，请解压后再导入。', 'ZIP_UNSUPPORTED_METHOD');
     if (localOffset + 30 + compressedSize > directoryOffset || (method === 0 && size !== compressedSize)) {
-      fail('ZIP 文件的条目长度无效。');
+      fail('ZIP 文件的条目长度无效。', 'ZIP_ENTRY_LENGTH_INVALID');
     }
     const date = day ? new Date(1980 + (day >> 9), ((day >> 5) & 15) - 1, day & 31,
       time >> 11, (time >> 5) & 63, (time & 31) * 2).getTime() : undefined;
@@ -1274,18 +1517,18 @@ function zipDecompressionStream() {
   try {
     return new DecompressionStream('deflate-raw');
   } catch {
-    fail('当前浏览器无法解压这种 ZIP。请先在“文件”中解压，再导入照片或视频。');
+    fail('当前浏览器无法解压这种 ZIP。请先在“文件”中解压，再导入照片或视频。', 'ZIP_DECOMPRESSION_UNAVAILABLE');
   }
 }
 
 async function* zipRecords(file, descriptors, onBytes) {
-  for (const descriptor of descriptors) {
+  for (const [index, descriptor] of descriptors.entries()) {
     const {name, method, size, compressedSize, crc, date, localOffset, directoryOffset} = descriptor;
     const header = new DataView(await file.slice(localOffset, localOffset + 30).arrayBuffer());
     if (header.getUint32(0, true) !== 0x04034b50 || header.getUint16(8, true) !== method ||
-        header.getUint16(6, true) & 1) fail('ZIP 文件项损坏：' + name);
+        header.getUint16(6, true) & 1) fail('ZIP 文件项损坏：' + name, 'ZIP_ENTRY_HEADER_INVALID', index + 1);
     const start = localOffset + 30 + header.getUint16(26, true) + header.getUint16(28, true);
-    if (start + compressedSize > directoryOffset) fail('ZIP 文件项不完整：' + name);
+    if (start + compressedSize > directoryOffset) fail('ZIP 文件项不完整：' + name, 'ZIP_ENTRY_TRUNCATED', index + 1);
 
     let blob = file.slice(start, start + compressedSize);
     let checksum = 0xffffffff;
@@ -1301,10 +1544,10 @@ async function* zipRecords(file, descriptors, onBytes) {
       let decodedSize = 0;
       try {
         for (;;) {
-          const {done, value} = await reader.read().catch(() => fail('ZIP 解压失败：' + name));
+          const {done, value} = await reader.read().catch(() => fail('ZIP 解压失败：' + name, 'ZIP_INFLATE_FAILED', index + 1));
           if (done) break;
           decodedSize += value.byteLength;
-          if (decodedSize > size) fail('ZIP 解压后的长度无效：' + name);
+          if (decodedSize > size) fail('ZIP 解压后的长度无效：' + name, 'ZIP_INFLATED_SIZE_INVALID', index + 1);
           checksum = updateZipCrc(checksum, value);
           parts.push(new Blob([value]));
           onBytes(value.byteLength);
@@ -1313,22 +1556,27 @@ async function* zipRecords(file, descriptors, onBytes) {
         await reader.cancel().catch(() => {});
         reader.releaseLock();
       }
-      if (decodedSize !== size) fail('ZIP 解压后的长度无效：' + name);
+      if (decodedSize !== size) fail('ZIP 解压后的长度无效：' + name, 'ZIP_INFLATED_SIZE_INVALID', index + 1);
       blob = new Blob(parts);
     }
-    if (((checksum ^ 0xffffffff) >>> 0) !== crc) fail('ZIP 内容校验失败：' + name);
+    if (((checksum ^ 0xffffffff) >>> 0) !== crc) fail('ZIP 内容校验失败：' + name, 'ZIP_CRC_MISMATCH', index + 1);
     const type = await mime(blob, name);
     if (type) yield entry(blob.slice(0, blob.size, type), name, type, date);
   }
 }
 
-const ready = init().catch(() => {
+recordDiagnostic('APP_OPENED');
+const ready = init().catch(error => {
+  recordDiagnostic('DATABASE_OPEN_FAILED', diagnosticError(error), 'ERROR');
   $('count').textContent = '本地馆藏暂时无法打开';
   fail('无法使用本地数据库。请在 Safari 中从原网页地址或本机 localhost 打开相册。');
 });
 ready.catch(error => note(error.message, 'error'));
 window.addEventListener('pageshow', event => {
-  if (event.persisted && db && !busy) refresh().catch(error => note(errorMessage(error), 'error'));
+  if (event.persisted && db && !busy) refresh().catch(error => {
+    recordDiagnostic('DATABASE_REFRESH_FAILED', diagnosticError(error), 'ERROR');
+    note(errorMessage(error), 'error');
+  });
 });
 </script>
 </body>
