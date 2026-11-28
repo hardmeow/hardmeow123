@@ -350,7 +350,7 @@ input[type="password"] {
     <div class="brand"><span class="brand-mark" aria-hidden="true"></span>拾光</div>
     <div class="masthead-actions">
       <button class="subtle" id="openLog" type="button">诊断日志</button>
-      <span class="version" id="appVersion" aria-label="版本 1.0.1">v1.0.1</span>
+      <span class="version" id="appVersion" aria-label="版本 1.0.2">v1.0.2</span>
     </div>
   </div>
 </header>
@@ -441,6 +441,8 @@ const CHUNK_SIZE = 4 * 1024 * 1024;
 const PAGE_SIZE = 48;
 const IMPORT_LOCK = 'folio-write-zip';
 const PENDING_ZIP = 'pending-zip';
+const MEDIA_CHUNK = 'media-chunk';
+const ZIP_CHUNKS_PER_WRITE = 2;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const mediaType = /^(image|video)\/[a-z0-9.+-]+$/i;
@@ -633,6 +635,7 @@ function formatSize(bytes) {
 
 function errorMessage(error) {
   if (error.name === 'QuotaExceededError') return '设备上的相册空间不足。本次操作未完成。';
+  if (error.name === 'AbortError') return '浏览器中止了本地写入，本次操作未完成。可以在「诊断日志」查看详情。';
   return error.message || '操作未完成，请重试。';
 }
 
@@ -670,9 +673,16 @@ function requestResult(request) {
 function transactionDone(transaction) {
   return new Promise((resolve, reject) => {
     let requestError;
-    transaction.onerror = event => { requestError = event.target.error; };
+    transaction.onerror = event => {
+      const error = event.target.error;
+      if (error && (!requestError || requestError.name === 'AbortError')) requestError = error;
+    };
     transaction.oncomplete = resolve;
-    transaction.onabort = () => reject(requestError || transaction.error || Error('本地写入已取消。'));
+    transaction.onabort = () => {
+      const transactionError = transaction.error;
+      if (requestError?.name === 'AbortError' && transactionError) requestError = transactionError;
+      reject(requestError || transactionError || new DOMException('本地写入已取消。', 'AbortError'));
+    };
   });
 }
 
@@ -726,10 +736,51 @@ async function refresh() {
   render();
 }
 
-async function readOriginal(id, type) {
+async function originalStorage(id) {
   const data = await readStored('data', id);
-  if (!data) fail('本机找不到这份原件。请尝试从备份恢复。');
-  return data instanceof Blob ? data : new Blob(data, {type});
+  if (!data) fail('本机找不到这份原件。请尝试从备份恢复。', 'ORIGINAL_MISSING');
+  return data;
+}
+
+async function* storedChunks(id, {chunkCount, size}) {
+  if (!Number.isSafeInteger(size) || size < 0 || chunkCount !== Math.ceil(size / CHUNK_SIZE)) {
+    fail('原件分块目录异常。', 'ORIGINAL_CHUNK_DIRECTORY_INVALID');
+  }
+  for (let index = 0; index < chunkCount; index++) {
+    const part = await readStored('data', [MEDIA_CHUNK, id, index]);
+    const expected = Math.min(CHUNK_SIZE, size - index * CHUNK_SIZE);
+    if (!(part instanceof ArrayBuffer) || part.byteLength !== expected) {
+      fail('本机原件的分块缺失或长度异常。', 'ORIGINAL_CHUNK_INVALID', index + 1);
+    }
+    yield part;
+  }
+}
+
+async function readOriginal(id, type) {
+  const data = await originalStorage(id);
+  if (data.kind !== 'chunks') return data instanceof Blob ? data : new Blob(data, {type});
+  const parts = [];
+  for await (const bytes of storedChunks(id, data)) parts.push(new Blob([bytes]));
+  return new Blob(parts, {type});
+}
+
+async function* originalBuffers(item) {
+  const data = await originalStorage(item.id);
+  if (data.kind === 'chunks') {
+    if (data.size !== item.size) fail('原件长度异常。', 'ORIGINAL_SIZE_INVALID');
+    yield* storedChunks(item.id, data);
+    return;
+  }
+  const blob = data instanceof Blob ? data : new Blob(data, {type: item.type});
+  if (blob.size !== item.size) fail('原件长度异常。', 'ORIGINAL_SIZE_INVALID');
+  for (let offset = 0; offset < blob.size; offset += CHUNK_SIZE) {
+    yield await blob.slice(offset, offset + CHUNK_SIZE).arrayBuffer();
+  }
+}
+
+function deleteOriginal(data, id) {
+  data.delete(id);
+  data.delete(IDBKeyRange.bound([MEDIA_CHUNK, id], [MEDIA_CHUNK, id, []]));
 }
 
 function clearPreview(image) {
@@ -951,7 +1002,7 @@ $('del').onclick = () => {
     const {id} = selected;
     await writeStores(['items', 'data'], transaction => {
       transaction.objectStore('items').delete(id);
-      transaction.objectStore('data').delete(id);
+      deleteOriginal(transaction.objectStore('data'), id);
       transaction.objectStore('data').delete(thumbnailKey(id));
     });
     $('viewer').close();
@@ -968,12 +1019,15 @@ function displayDate(date) {
   return Math.abs(date) <= 8640000000000000 ? dateFormat.format(date) : '日期未知';
 }
 
-function entry(blob, name, type, date) {
-  const id = createId();
-  return {blob, meta: {id, name, type, size: blob.size, date: Number.isFinite(date) ? date : Date.now()}};
+function mediaMetadata(name, type, size, date) {
+  return {id: createId(), name, type, size, date: Number.isFinite(date) ? date : Date.now()};
 }
 
-async function writeBatch(records, journal, convert = false) {
+function entry(blob, name, type, date) {
+  return {blob, meta: mediaMetadata(name, type, blob.size, date)};
+}
+
+async function writeBatch(records, convert = false) {
   const values = [];
   for (const {blob, meta} of records) {
     let payload = blob;
@@ -985,24 +1039,23 @@ async function writeBatch(records, journal, convert = false) {
     }
     values.push({meta, payload});
   }
-  await writeStores(journal ? ['data'] : ['items', 'data'], transaction => {
+  await writeStores(['items', 'data'], transaction => {
     const data = transaction.objectStore('data');
-    const items = journal ? null : transaction.objectStore('items');
+    const items = transaction.objectStore('items');
     for (const {meta, payload} of values) {
       data.add(payload, meta.id);
-      if (journal) data.put(meta.id, [...journal, meta.id]);
-      else items.add(meta, meta.id);
+      items.add(meta, meta.id);
     }
   });
 }
 
-async function saveBatch(records, journal) {
+async function saveBatch(records) {
   try {
-    await writeBatch(records, journal);
+    await writeBatch(records);
   } catch (error) {
     if (!['UnknownError', 'DataCloneError', 'DataError', 'NotReadableError'].includes(error.name)) throw error;
     recordDiagnostic('STORAGE_RETRY_ARRAYBUFFER', {count: records.length, ...diagnosticError(error)}, 'WARN');
-    await writeBatch(records, journal, true);
+    await writeBatch(records, true);
   }
 }
 
@@ -1031,6 +1084,7 @@ async function finishZip(journal, items) {
     const data = transaction.objectStore('data');
     const media = transaction.objectStore('items');
     for (const meta of items) {
+      data.add({kind: 'chunks', chunkCount: Math.ceil(meta.size / CHUNK_SIZE), size: meta.size}, meta.id);
       media.add(meta, meta.id);
       data.delete([...journal, meta.id]);
     }
@@ -1048,13 +1102,85 @@ async function removeInterruptedZips(importId) {
     request.onsuccess = () => {
       const marker = request.result;
       if (!marker) return;
-      data.delete(marker.value);
+      deleteOriginal(data, marker.value);
       marker.delete();
       removed++;
       marker.continue();
     };
   });
   return removed;
+}
+
+async function saveZipOriginal(zipEntry, journal, onVerified, onStored) {
+  const {name, date, size, index} = zipEntry;
+  let meta;
+  let parts = [];
+  let partsWritten = 0;
+  let started = 0;
+
+  function startStorage(type) {
+    meta = mediaMetadata(name, type, size, date);
+    started = performance.now();
+    recordDiagnostic('ZIP_BATCH_SAVING', {
+      first: index, count: 1, bytes: size, chunkSize: CHUNK_SIZE, storage: 'ARRAYBUFFER_CHUNKS',
+    });
+  }
+
+  async function flush() {
+    if (!parts.length) return;
+    let nextPart = partsWritten;
+    const storedBytes = parts.reduce((sum, part) => sum + part.byteLength, 0);
+    const writeParts = (buffers, startIndex) => writeStores(['data'], transaction => {
+      const data = transaction.objectStore('data');
+      if (startIndex === 0) data.add(meta.id, [...journal, meta.id]);
+      for (const [offset, part] of buffers.entries()) {
+        data.add(part, [MEDIA_CHUNK, meta.id, startIndex + offset]);
+      }
+    });
+    try {
+      await writeParts(parts, nextPart);
+    } catch (error) {
+      if (error.name !== 'AbortError' || parts.length === 1) {
+        recordDiagnostic('ZIP_CHUNK_WRITE_FAILED', {ordinal: index, chunk: nextPart + 1, ...diagnosticError(error)}, 'ERROR');
+        throw error;
+      }
+      recordDiagnostic('ZIP_CHUNK_WRITE_RETRY', {ordinal: index, chunk: nextPart + 1}, 'WARN');
+      for (const part of parts) {
+        try {
+          await writeParts([part], nextPart++);
+        } catch (retryError) {
+          recordDiagnostic('ZIP_CHUNK_WRITE_FAILED', {ordinal: index, chunk: nextPart, ...diagnosticError(retryError)}, 'ERROR');
+          throw retryError;
+        }
+      }
+    }
+    partsWritten += parts.length;
+    parts = [];
+    onStored(storedBytes, index);
+  }
+
+  let first = true;
+  for await (const bytes of verifiedZipChunks(zipEntry, onVerified)) {
+    if (first) {
+      first = false;
+      const type = await mime(new Blob([bytes.slice(0, 16)]), name);
+      if (type) startStorage(type);
+    }
+    if (!meta) continue;
+    parts.push(bytes);
+    if (parts.length === ZIP_CHUNKS_PER_WRITE) await flush();
+  }
+
+  if (first) {
+    const type = await mime(new Blob(), name);
+    if (type) startStorage(type);
+  }
+  if (!meta) return null;
+  await flush();
+  recordDiagnostic('ZIP_BATCH_SAVED', {
+    first: index, count: 1, bytes: size, chunks: partsWritten, durationMs: Math.round(performance.now() - started),
+  });
+  return meta;
 }
 
 async function importZip(file) {
@@ -1078,9 +1204,6 @@ async function importZip(file) {
     let nextCheckpoint = 0;
     let savedBytes = 0;
     let lastUpdate = -Infinity;
-    let batch = [];
-    let batchBytes = 0;
-
     function onBytes(bytes) {
       verifiedBytes += bytes;
       const percent = Math.floor(verifiedBytes * 100 / totalBytes);
@@ -1094,30 +1217,17 @@ async function importZip(file) {
       note('正在校验 ZIP · ' + formatSize(verifiedBytes) + ' / ' + formatSize(totalBytes));
     }
 
-    async function flush() {
-      if (!batch.length) return;
-      note('正在保存第 ' + (saved.length + 1) + ' 至 ' + (saved.length + batch.length) + ' 项影像…');
-      // Give Safari a paint before a storage transaction serializes a batch.
-      await new Promise(resolve => setTimeout(resolve, 0));
-      const started = performance.now();
-      const details = {first: saved.length + 1, count: batch.length, bytes: batchBytes};
-      recordDiagnostic('ZIP_BATCH_SAVING', details);
-      await saveBatch(batch, journal);
-      recordDiagnostic('ZIP_BATCH_SAVED', {...details, durationMs: Math.round(performance.now() - started)});
-      for (const {meta} of batch) saved.push(meta);
-      savedBytes += batchBytes;
-      batch = [];
-      batchBytes = 0;
+    function onStored(bytes, index) {
+      savedBytes += bytes;
       progress((verifiedBytes * 68 + savedBytes * 30) / totalBytes);
+      note('正在保存 ZIP · 第 ' + index + ' / ' + descriptors.length + ' 项 · ' + formatSize(savedBytes));
     }
 
     try {
-      for await (const record of zipRecords(file, descriptors, onBytes)) {
-        if (batchBytes + record.meta.size > 24 * 1024 * 1024 || batch.length >= 24) await flush();
-        batch.push(record);
-        batchBytes += record.meta.size;
+      for await (const zipEntry of zipEntries(file, descriptors)) {
+        const meta = await saveZipOriginal(zipEntry, journal, onBytes, onStored);
+        if (meta) saved.push(meta);
       }
-      await flush();
       if (!saved.length) fail('ZIP 中没有可导入的照片或视频。', 'ZIP_NO_MEDIA');
       note('正在完成导入 · ' + saved.length + ' 项影像');
       progress(99);
@@ -1297,10 +1407,7 @@ async function pack(password) {
   recordDiagnostic('BACKUP_ENCRYPTING', {count: snapshot.length, bytes: total});
   note('正在加密 ' + snapshot.length + ' 项影像…');
   for (const item of snapshot) {
-    const blob = await readOriginal(item.id, item.type);
-    if (blob.size !== item.size) fail('原件长度异常 · ' + item.name);
-    for (let offset = 0; offset < blob.size; offset += CHUNK_SIZE) {
-      const bytes = await blob.slice(offset, offset + CHUNK_SIZE).arrayBuffer();
+    for await (const bytes of originalBuffers(item)) {
       await append(bytes);
       encrypted += bytes.byteLength;
       progress(encrypted / total * 99);
@@ -1521,48 +1628,71 @@ function zipDecompressionStream() {
   }
 }
 
-async function* zipRecords(file, descriptors, onBytes) {
-  for (const [index, descriptor] of descriptors.entries()) {
-    const {name, method, size, compressedSize, crc, date, localOffset, directoryOffset} = descriptor;
+async function* zipEntries(file, descriptors) {
+  for (const [offset, descriptor] of descriptors.entries()) {
+    const index = offset + 1;
+    const {name, method, compressedSize, localOffset, directoryOffset} = descriptor;
     const header = new DataView(await file.slice(localOffset, localOffset + 30).arrayBuffer());
-    if (header.getUint32(0, true) !== 0x04034b50 || header.getUint16(8, true) !== method ||
-        header.getUint16(6, true) & 1) fail('ZIP 文件项损坏：' + name, 'ZIP_ENTRY_HEADER_INVALID', index + 1);
-    const start = localOffset + 30 + header.getUint16(26, true) + header.getUint16(28, true);
-    if (start + compressedSize > directoryOffset) fail('ZIP 文件项不完整：' + name, 'ZIP_ENTRY_TRUNCATED', index + 1);
-
-    let blob = file.slice(start, start + compressedSize);
-    let checksum = 0xffffffff;
-    if (method === 0) {
-      for (let offset = 0; offset < size; offset += CHUNK_SIZE) {
-        const bytes = new Uint8Array(await blob.slice(offset, offset + CHUNK_SIZE).arrayBuffer());
-        checksum = updateZipCrc(checksum, bytes);
-        onBytes(bytes.byteLength);
-      }
-    } else {
-      const reader = blob.stream().pipeThrough(zipDecompressionStream()).getReader();
-      const parts = [];
-      let decodedSize = 0;
-      try {
-        for (;;) {
-          const {done, value} = await reader.read().catch(() => fail('ZIP 解压失败：' + name, 'ZIP_INFLATE_FAILED', index + 1));
-          if (done) break;
-          decodedSize += value.byteLength;
-          if (decodedSize > size) fail('ZIP 解压后的长度无效：' + name, 'ZIP_INFLATED_SIZE_INVALID', index + 1);
-          checksum = updateZipCrc(checksum, value);
-          parts.push(new Blob([value]));
-          onBytes(value.byteLength);
-        }
-      } finally {
-        await reader.cancel().catch(() => {});
-        reader.releaseLock();
-      }
-      if (decodedSize !== size) fail('ZIP 解压后的长度无效：' + name, 'ZIP_INFLATED_SIZE_INVALID', index + 1);
-      blob = new Blob(parts);
+    if (header.byteLength !== 30 || header.getUint32(0, true) !== 0x04034b50 ||
+        header.getUint16(8, true) !== method || (header.getUint16(6, true) & 1)) {
+      fail('ZIP 文件项损坏：' + name, 'ZIP_ENTRY_HEADER_INVALID', index);
     }
-    if (((checksum ^ 0xffffffff) >>> 0) !== crc) fail('ZIP 内容校验失败：' + name, 'ZIP_CRC_MISMATCH', index + 1);
-    const type = await mime(blob, name);
-    if (type) yield entry(blob.slice(0, blob.size, type), name, type, date);
+    const start = localOffset + 30 + header.getUint16(26, true) + header.getUint16(28, true);
+    if (start + compressedSize > directoryOffset) {
+      fail('ZIP 文件项不完整：' + name, 'ZIP_ENTRY_TRUNCATED', index);
+    }
+    yield {...descriptor, source: file.slice(start, start + compressedSize), index};
   }
+}
+
+async function* verifiedZipChunks(zipEntry, onBytes) {
+  const {name, method, size, crc, source, index} = zipEntry;
+  let checksum = 0xffffffff;
+  function verified(buffer) {
+    checksum = updateZipCrc(checksum, new Uint8Array(buffer));
+    onBytes(buffer.byteLength);
+    return buffer;
+  }
+
+  if (method === 0) {
+    for (let offset = 0; offset < size; offset += CHUNK_SIZE) {
+      const end = Math.min(offset + CHUNK_SIZE, size);
+      const buffer = await source.slice(offset, end).arrayBuffer();
+      if (buffer.byteLength !== end - offset) fail('ZIP 文件项不完整：' + name, 'ZIP_ENTRY_TRUNCATED', index);
+      yield verified(buffer);
+    }
+  } else {
+    const reader = source.stream().pipeThrough(zipDecompressionStream()).getReader();
+    let remaining = size;
+    let buffer = new Uint8Array(Math.min(CHUNK_SIZE, remaining));
+    let bytesWritten = 0;
+    try {
+      for (;;) {
+        const {done, value} = await reader.read().catch(() => fail('ZIP 解压失败：' + name, 'ZIP_INFLATE_FAILED', index));
+        if (done) break;
+        if (value.byteLength > remaining - bytesWritten) {
+          fail('ZIP 解压后的长度无效：' + name, 'ZIP_INFLATED_SIZE_INVALID', index);
+        }
+        let offset = 0;
+        while (offset < value.byteLength) {
+          const count = Math.min(buffer.byteLength - bytesWritten, value.byteLength - offset);
+          buffer.set(value.subarray(offset, offset + count), bytesWritten);
+          bytesWritten += count;
+          offset += count;
+          if (bytesWritten < buffer.byteLength) continue;
+          remaining -= bytesWritten;
+          yield verified(buffer.buffer);
+          buffer = new Uint8Array(Math.min(CHUNK_SIZE, remaining));
+          bytesWritten = 0;
+        }
+      }
+      if (remaining !== 0) fail('ZIP 解压后的长度无效：' + name, 'ZIP_INFLATED_SIZE_INVALID', index);
+    } finally {
+      await reader.cancel().catch(() => {});
+      reader.releaseLock();
+    }
+  }
+  if (((checksum ^ 0xffffffff) >>> 0) !== crc) fail('ZIP 内容校验失败：' + name, 'ZIP_CRC_MISMATCH', index);
 }
 
 recordDiagnostic('APP_OPENED');
